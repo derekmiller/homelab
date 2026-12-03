@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "schedule:weekly"],
+  "dependencyDashboard": true,
+  "automerge": false,
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "description": "TLS termination and attestation verification should not wait for the weekend, nor for the stability window. High priority so these win the hourly PR limit.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["caddy", "ghcr.io/tinfoilsh/tinfoil-proxy"],
+      "schedule": ["at any time"],
+      "minimumReleaseAge": "0 days",
+      "prPriority": 10
+    },
+    {
+      "description": "Keep Caddy on an alpine tag: the compose file pins the variant on purpose, and a -builder or -slim tag is a different image.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["caddy"],
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+(-alpine)?$/"
+    },
+    {
+      "description": "Verifying attestation is security-relevant; compose.tinfoil.yaml says to bump it deliberately.",
+      "matchPackageNames": ["ghcr.io/tinfoilsh/tinfoil-proxy"],
+      "labels": ["manual-upgrade"]
+    },
+    {
+      "description": "Open WebUI migrates its SQLite database on start, with auth on. Back up first, per hosts/roadkill/README.md.",
+      "matchPackageNames": ["ghcr.io/open-webui/open-webui"],
+      "labels": ["needs-backup", "manual-upgrade"]
+    }
+  ]
+}

@@ -92,6 +92,35 @@ It renders each Compose file and runs `caddy validate` against each Caddyfile in
 the same image the host uses. A broken Caddyfile takes down every site at once,
 so this runs in CI on every push as well.
 
+## Dependency updates
+
+Pinned image tags are bumped by pull request, not by a program on the host. The
+Renovate app (Mend) is enabled on this repo; it opens a PR against the rules in
+`renovate.json` and you merge it. Nothing runs on `roadkill`, and nothing on the
+host has write access to the Docker socket.
+
+It manages every `image:` tag here: Caddy, the Tinfoil proxy, and Open WebUI.
+Metabase is pinned in the barkeep repository, so it is updated from there.
+
+**A merged PR is not a deployment.** Nothing restarts. `hosts/roadkill` still
+needs `git pull && docker compose up -d`, and the `openwebui/` stack still needs
+its own `up -d` from its own directory. That is deliberate: `edge_caddy_data`
+holds the LAN's local CA, so a proxy restart is never incidental.
+
+Two lanes, and one label that matters:
+
+- **Routine** changes wait for the weekly schedule.
+- **Caddy and the Tinfoil proxy** skip both the schedule and the stability
+  window, because TLS termination and attestation verification should not wait
+  for a weekend. They arrive as a high-priority PR instead.
+- **Open WebUI** carries `needs-backup`: it migrates its SQLite database on
+  start, and `openwebui-backup.timer` is what makes that safe. Take a manual
+  backup before merging one of its PRs.
+
+A Caddy bump is the one update with a real safety net: `scripts/check.sh` runs
+`caddy validate` against the image the compose file pins, so CI checks the
+`Caddyfile` against the new Caddy before you merge.
+
 ## Two rules that are easy to break
 
 1. **Never `docker compose down -v` here.** The `-v` discards `caddy_data`, the
