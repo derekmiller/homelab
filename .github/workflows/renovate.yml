@@ -40,3 +40,10 @@ jobs:
           configurationFile: renovate.json
         env:
           LOG_LEVEL: info
+          # v48 no longer infers the repository from the checkout: without this
+          # the run exits 0 having processed nothing ("No repositories found").
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # The default is renovate@whitesourcesoftware.com, an account owned by
+          # Mend. Commits are attributed here instead; they still show as
+          # Unverified without GPG signing.
+          RENOVATE_GIT_AUTHOR: "Derek Miller <derekmiller@gmail.com>"
