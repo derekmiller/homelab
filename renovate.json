@@ -6,6 +6,11 @@
   "labels": ["dependencies"],
   "packageRules": [
     {
+      "description": "GitHub Action versions are bumped by hand: editing .github/workflows needs the Workflows permission on RENOVATE_TOKEN, and an hourly robot should not hold a permission that can rewrite CI.",
+      "matchManagers": ["github-actions"],
+      "enabled": false
+    },
+    {
       "description": "TLS termination and attestation verification should not wait for the weekend, nor for the stability window. High priority so these win the hourly PR limit.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["caddy", "ghcr.io/tinfoilsh/tinfoil-proxy"],

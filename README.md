@@ -103,6 +103,12 @@ third-party app is installed on this repository.
 It manages every `image:` tag here: Caddy, the Tinfoil proxy, and Open WebUI.
 Metabase is pinned in the barkeep repository, so it is updated from there.
 
+**GitHub Action versions are not managed.** Bumping one means editing
+`.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`
+— a permission an hourly job should not hold, because it can rewrite CI. The
+dashboard lists those updates as ignored; change them by hand, and pin the new
+commit sha rather than a tag.
+
 The workflow runs **hourly**, and that is deliberate: the cron decides how often
 Renovate looks, while the schedule inside `renovate.json` is the real gate. A
 weekly cron here would also silence the urgent lane below. It authenticates with
