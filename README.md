@@ -94,13 +94,25 @@ so this runs in CI on every push as well.
 
 ## Dependency updates
 
-Pinned image tags are bumped by pull request, not by a program on the host. The
-Renovate app (Mend) is enabled on this repo; it opens a PR against the rules in
-`renovate.json` and you merge it. Nothing runs on `roadkill`, and nothing on the
-host has write access to the Docker socket.
+Pinned image tags are bumped by pull request, not by a program on the host.
+Renovate runs as a GitHub Action (`.github/workflows/renovate.yml`) and opens a
+PR against the rules in `renovate.json`; you merge it. Nothing runs on
+`roadkill`, and nothing on the host has write access to the Docker socket. No
+third-party app is installed on this repository.
 
 It manages every `image:` tag here: Caddy, the Tinfoil proxy, and Open WebUI.
 Metabase is pinned in the barkeep repository, so it is updated from there.
+
+The workflow runs **hourly**, and that is deliberate: the cron decides how often
+Renovate looks, while the schedule inside `renovate.json` is the real gate. A
+weekly cron here would also silence the urgent lane below. It authenticates with
+`RENOVATE_TOKEN`, a fine-grained token scoped to this repository with
+`contents: write`, `pull_requests: write`, and `issues: write` (the last is for
+the Dependency Dashboard). The default `GITHUB_TOKEN` keeps read-only access.
+
+One cost of running on Actions: a scheduled workflow is **disabled after 60 days
+without repository activity**. If PRs stop arriving, run
+`gh workflow list --all` before suspecting the configuration.
 
 **A merged PR is not a deployment.** Nothing restarts. `hosts/roadkill` still
 needs `git pull && docker compose up -d`, and the `openwebui/` stack still needs
