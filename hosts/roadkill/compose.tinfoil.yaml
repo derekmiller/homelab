@@ -18,7 +18,7 @@ services:
     # Pinned: `latest` is this exact build today. Bump deliberately — a proxy
     # whose job is verifying attestation is security-relevant, so an unattended
     # upgrade is the last thing it should do.
-    image: ghcr.io/tinfoilsh/tinfoil-proxy:0.2.9
+    image: ghcr.io/tinfoilsh/tinfoil-proxy:0.3.0
     restart: unless-stopped
     # `-b 0.0.0.0` is required for other containers to reach this one: the
     # default binds loopback *inside* the container, so Metabase and Open WebUI
