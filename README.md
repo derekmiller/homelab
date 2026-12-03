@@ -128,9 +128,13 @@ holds the LAN's local CA, so a proxy restart is never incidental.
 Two lanes, and one label that matters:
 
 - **Routine** changes wait for the weekly schedule.
-- **Caddy and the Tinfoil proxy** skip both the schedule and the stability
-  window, because TLS termination and attestation verification should not wait
-  for a weekend. They arrive as a high-priority PR instead.
+- **Caddy** skips both the schedule and the stability window. It terminates TLS
+  for every site, and `allowedVersions` keeps it to patch releases, so there is
+  nothing to soak.
+- **The Tinfoil proxy** skips the schedule but keeps a three-day stability
+  window. It is pre-1.0, and its 0.x minors have changed CLI flags before: a
+  security patch still arrives within days, a feature release only after it has
+  survived a few.
 - **Open WebUI** carries `needs-backup`: it migrates its SQLite database on
   start, and `openwebui-backup.timer` is what makes that safe. Take a manual
   backup before merging one of its PRs.

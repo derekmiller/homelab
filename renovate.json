@@ -11,11 +11,19 @@
       "enabled": false
     },
     {
-      "description": "TLS termination and attestation verification should not wait for the weekend, nor for the stability window. High priority so these win the hourly PR limit.",
+      "description": "Caddy terminates TLS for every site, and allowedVersions keeps this to patch releases, so it should not wait for the weekend or the stability window. High priority so it wins the hourly PR limit.",
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["caddy", "ghcr.io/tinfoilsh/tinfoil-proxy"],
+      "matchPackageNames": ["caddy"],
       "schedule": ["at any time"],
       "minimumReleaseAge": "0 days",
+      "prPriority": 10
+    },
+    {
+      "description": "The proxy is pre-1.0 and its 0.x minors break flags, so skip the weekly window but keep a stability soak: a security patch arrives within days, a feature release after it has survived a few.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/tinfoilsh/tinfoil-proxy"],
+      "schedule": ["at any time"],
+      "minimumReleaseAge": "3 days",
       "prPriority": 10
     },
     {
