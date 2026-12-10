@@ -17,6 +17,11 @@ image where its `certifi` bundle lives instead of hardcoding a path that moves
 with the Python version. It prints the root's subject, expiry, and SHA-256 —
 that fingerprint is what a device's trust store is compared against.
 
+Re-run it after an Open WebUI image bump (Renovate opens one whenever a release
+lands): the public half of the bundle is copied out of that image, so a stale
+copy only means older public roots — harmless until some service starts using a
+CA the old bundle predates.
+
 Both are `.gitignore`'d. Neither is a secret (the matching private key,
 `…/pki/authorities/local/root.key` inside Caddy's data directory, must never be
 committed — `.gitignore` covers `*.key`), but they describe one CA on one host.
