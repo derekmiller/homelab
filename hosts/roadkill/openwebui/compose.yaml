@@ -28,11 +28,31 @@ services:
       WEBUI_URL: https://openwebui.roadkill.lan
       # The GPU is on the PC. This is the LAN hop the split creates.
       OLLAMA_BASE_URL: http://pc.lan:11434
+      # Trust Caddy's internal CA for outbound HTTPS, so this container can
+      # call `https://*.roadkill.lan` — the Metabase MCP connector is the one
+      # that needs it. `AIOHTTP_CLIENT_SSL_CERT_FILE` is the knob Open WebUI
+      # documents: every connection whose per-connection SSL setting is "True"
+      # (the default, including the MCP client and its OAuth discovery) uses
+      # this bundle instead of the system roots. The other two cover libraries
+      # that consult the conventional variables instead, such as aiohttp and
+      # requests.
+      #
+      # The bundle must include the public roots as well as Caddy's: pointing
+      # these at the homelab CA alone drops every public certificate and breaks
+      # outbound calls to model providers. Regenerate with ../pki/make-bundle.sh.
+      AIOHTTP_CLIENT_SSL_CERT_FILE: /etc/ssl/homelab/bundle.pem
+      SSL_CERT_FILE: /etc/ssl/homelab/bundle.pem
+      REQUESTS_CA_BUNDLE: /etc/ssl/homelab/bundle.pem
     volumes:
       # The volume keeps the name it had on the PC, where the Compose file
       # declared it `external: true`. Restoring the migration tarball into a
       # volume by this name is the whole data move.
       - open-webui:/app/backend/data
+      # Generated, not committed — `../pki/make-bundle.sh` must run before the
+      # first `up -d`. Docker creates a *directory* at a missing bind source,
+      # so a forgotten step shows up as a file that is not a file rather than
+      # as a clear error.
+      - ../pki/bundle.pem:/etc/ssl/homelab/bundle.pem:ro
     networks:
       - default
       - edge
