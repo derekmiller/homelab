@@ -1,8 +1,9 @@
 # roadkill
 
 The always-on Linux box on the LAN: 192.168.0.231, Ubuntu 26.04. It runs the
-reverse proxy for every service on the LAN, and whichever applications are
-deployed to it — those are cloned and run from their own repositories, not from
+reverse proxy for every service on the LAN, plus the applications in this
+directory. Containers deployed from *other* repositories — barkeep's Metabase —
+join the same `edge` network and are reached by name; they are not configured
 here.
 
 ## What runs here
@@ -11,9 +12,7 @@ here.
 | --------------- | ----------------- | ----------------------------------- |
 | `edge`          | `compose.yaml`    | 80, 443 (and 443/udp for HTTP/3)    |
 | `tinfoil`       | `compose.tinfoil.yaml` | 127.0.0.1:3301 only            |
-
-Application containers are not listed here because they are not deployed from
-this repo. They join the external `edge` network and are reached by name.
+| `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
 
 ## Names and TLS
 
