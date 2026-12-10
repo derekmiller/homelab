@@ -17,6 +17,9 @@
 #   4. `caddy validate` accepts the host's Caddyfile, in the image the host
 #      pins. A broken Caddyfile takes down every site on the host at once, so
 #      this is the check worth having before `up -d`.
+#   5. Every site in the Caddyfile is also a network alias on the caddy service,
+#      so containers on `edge` reach the proxy instead of hanging on the host's
+#      own LAN IP. That failure is silent at runtime, so it is checked here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -79,6 +82,25 @@ for dir in hosts/*/; do
       caddy validate --config /etc/caddy/Caddyfile || true
     fail=1
   fi
+
+  # Every site name is also a Caddy network alias, so a container on `edge`
+  # reaches the proxy container instead of the host's own LAN IP — where the
+  # hairpin is dropped and the request hangs rather than being refused. A
+  # missing alias fails silently at runtime, which is what makes it worth a
+  # static check: the Caddyfile and the alias list have to move together.
+  aliases=$(docker compose -f "$dir/compose.yaml" config --format json \
+    | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+n = d['services']['caddy'].get('networks') or {}
+print('\n'.join((n.get('edge') or {}).get('aliases') or []))
+" 2>/dev/null || true)
+  for site in $(awk '/^[a-z0-9][a-z0-9.-]*[ \t]*\{/ { print $1 }' "$dir/Caddyfile" | sort -u); do
+    if ! grep -qxF "$site" <<<"$aliases"; then
+      echo "FAIL $host: site '$site' has no network alias on caddy in compose.yaml"
+      fail=1
+    fi
+  done
 done
 
 if [ "$fail" -ne 0 ]; then

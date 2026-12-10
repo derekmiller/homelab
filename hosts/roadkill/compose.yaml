@@ -21,7 +21,24 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     networks:
-      - edge
+      edge:
+        # Every site name this proxy serves is also an alias for this
+        # container, so a container on `edge` resolving `*.roadkill.lan` gets
+        # Caddy instead of the host's LAN IP.
+        #
+        # Without this, a container that calls another service by its public
+        # name sends the packet to 192.168.0.231:443 — its own host. Docker
+        # DNATs published ports for traffic arriving from outside, but the
+        # hairpin from the bridge is dropped, so the request *hangs* rather
+        # than being refused. It looks like a slow server, not a network
+        # fault, which is why it is easy to misdiagnose.
+        #
+        # Keep this list in step with the site blocks in the Caddyfile: a name
+        # that is missing here silently keeps the broken path.
+        aliases:
+          - barkeep.roadkill.lan
+          - openwebui.roadkill.lan
+          - roadkill.lan
 
 networks:
   edge:

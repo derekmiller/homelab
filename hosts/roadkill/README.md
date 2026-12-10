@@ -29,7 +29,8 @@ Current sites:
 - `roadkill.lan` → redirect to `barkeep.roadkill.lan`.
 
 To add a service: attach its container to the `edge` network (an external
-network in its own Compose file), add a site block to `Caddyfile`, then reload:
+network in its own Compose file), add a site block to `Caddyfile`, **add the
+same name to Caddy's `aliases:` in `compose.yaml`** (see below), then reload:
 
 ```bash
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
@@ -52,6 +53,44 @@ An application stack this host runs lives in a subdirectory (`hosts/roadkill/`
 `<app>/`), with its own `name:` and its own Compose project. An application owned
 by another repository — barkeep — is cloned and run from its own checkout, and
 this directory only needs the name it answers on.
+
+### Containers calling a `.lan` name
+
+Two things break here, in order, and neither one looks like a network fault.
+
+**1. The name resolves to the host, and the host is not reachable from inside.**
+Pi-hole points every site name at 192.168.0.231, so a container that calls
+`https://barkeep.roadkill.lan/api/health` sends the packet to its own host's
+published port. Docker DNATs that correctly for traffic arriving from the LAN;
+the hairpin from the bridge is dropped, so the request **hangs** until it times
+out instead of being refused. The browser on the same machine works, which makes
+it look like the container is broken.
+
+Caddy therefore carries every site name as a network alias:
+
+```yaml
+    networks:
+      edge:
+        aliases:
+          - barkeep.roadkill.lan
+```
+
+Any container on `edge` now resolves the name to Caddy's container and never
+leaves the bridge. A name that is missing from that list keeps the broken path
+silently.
+
+**2. Caddy's CA is not in a container's trust store.** `tls internal` means the
+leaf is signed by a root that only the devices have installed. A container gets
+`unable to get local issuer certificate` — see `pki/`:
+
+```bash
+cd pki && ./make-bundle.sh        # before the first `up -d` of a stack that needs it
+```
+
+`pki/bundle.pem` is the public roots plus Caddy's, and the stack that calls a
+`.lan` name mounts it and points `AIOHTTP_CLIENT_SSL_CERT_FILE` at it. Do **not**
+point that variable at `caddy-root.crt` alone: it replaces the trust store, so
+public HTTPS stops working for that container too.
 
 ## Deploying and updating
 
@@ -91,6 +130,18 @@ Metabase reaches the Tinfoil proxy at `http://tinfoil:3301/v1` because both join
 `MB_LLM_ALLOWED_NETWORKS` to include it — set in the barkeep repository's
 `.env`, not here, since that is where Metabase is configured.
 
+Metabase also ships an MCP server at `/api/metabase-mcp`, which is how Open WebUI
+queries the analytics views from a chat. It authenticates with OAuth 2.1 only —
+no API key — and builds its discovery URLs from the request's own origin, so the
+client must use the public name, not `metabase:3000`:
+
+```
+https://barkeep.roadkill.lan/api/metabase-mcp
+```
+
+That is why the name has to work from inside a container (`edge` alias and the
+CA bundle, both above) rather than in the browser alone.
+
 ## Open WebUI
 
 `openwebui/` is the chat front-end. It needs no GPU, so it runs here while
@@ -99,6 +150,7 @@ dependency this host does not own: if the PC is asleep, chat stops. The
 upstream is `http://pc.lan:11434`, set in `openwebui/compose.yaml`.
 
 ```bash
+cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
 cd /opt/homelab/hosts/roadkill/openwebui
 docker compose up -d
 docker compose ps
@@ -109,10 +161,23 @@ It publishes no port. Caddy reaches it as `openwebui:8080` over `edge`.
 State lives in the `open-webui` volume, declared with that exact name rather
 than the project-prefixed default, so a project rename cannot orphan it.
 
-**Auth is on.** The first account created at the sign-in page becomes the admin.
-Chats made while auth was off belong to the built-in anonymous user, so they may
-not appear under that account — the rows are still in `webui.db`, and reassigning
-them is a deliberate SQL change against a verified backup, not a default.
+`pki/bundle.pem` is mounted read-only and named by `AIOHTTP_CLIENT_SSL_CERT_FILE`,
+with the conventional `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE` pointing at the
+same file for the libraries that read those instead. Without one of them the
+container has no reason to trust Caddy's root: the MCP client's default context
+falls back to the system OpenSSL paths, which hold only public roots, and the
+handshake fails with `unable to get local issuer certificate`. Docker creates a
+**directory** at a missing bind source, so if the connector reports a TLS error
+the first thing to check is that the bundle was generated.
+
+The `WEBUI_AUTH` value here is `"False"`, left over from the migration off the
+PC — so auth is **off**, whatever the comment above it said when this file was
+written. Turn it on: the first account created at the sign-in page becomes the
+admin, and the Metabase MCP connector stores its OAuth token per Open WebUI
+user, so a real one is not optional. Chats made while auth was off belong to the
+built-in anonymous user, so they may not appear under that account — the rows are
+still in `webui.db`, and reassigning them is a deliberate SQL change against a
+verified backup, not a default.
 
 ### Backups
 
