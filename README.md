@@ -25,6 +25,8 @@ hosts/
       backup.sh
       openwebui-backup.service
       openwebui-backup.timer
+    kokoro/            # text-to-speech for Open WebUI; no GPU needed
+      compose.yaml
 scripts/
   check.sh             # validate every Caddyfile and Compose file, start nothing
 ```
@@ -100,8 +102,9 @@ PR against the rules in `renovate.json`; you merge it. Nothing runs on
 `roadkill`, and nothing on the host has write access to the Docker socket. No
 third-party app is installed on this repository.
 
-It manages every `image:` tag here: Caddy, the Tinfoil proxy, and Open WebUI.
-Metabase is pinned in the barkeep repository, so it is updated from there.
+It manages every `image:` tag here: Caddy, the Tinfoil proxy, Open WebUI, and
+Kokoro. Metabase is pinned in the barkeep repository, so it is updated from
+there.
 
 **GitHub Action versions are not managed.** Bumping one means editing
 `.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`
