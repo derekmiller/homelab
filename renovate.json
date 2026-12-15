@@ -41,6 +41,11 @@
       "description": "Open WebUI migrates its SQLite database on start, with auth on. Back up first, per hosts/roadkill/README.md.",
       "matchPackageNames": ["ghcr.io/open-webui/open-webui"],
       "labels": ["needs-backup", "manual-upgrade"]
+    },
+    {
+      "description": "Kokoro is pre-1.0 and nothing in this repo exercises its request defaults, so a 0.x minor gets read before it is merged. The weekly schedule is enough: unlike the proxy, no security decision rides on it.",
+      "matchPackageNames": ["ghcr.io/remsky/kokoro-fastapi-cpu"],
+      "labels": ["manual-upgrade"]
     }
   ]
 }

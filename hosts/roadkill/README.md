@@ -13,6 +13,7 @@ here.
 | `edge`          | `compose.yaml`    | 80, 443 (and 443/udp for HTTP/3)    |
 | `tinfoil`       | `compose.tinfoil.yaml` | 127.0.0.1:3301 only            |
 | `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
+| `kokoro`        | `kokoro/compose.yaml` | `kokoro:8880` over `edge`       |
 
 ## Names and TLS
 
@@ -197,3 +198,68 @@ sudo systemctl start openwebui-backup     # once, now
 Archives land in `/var/lib/openwebui-backup`, root-owned and mode 0700: every
 chat is in there. A failed run never rotates away the last good copy, and an
 archive without `./webui.db` is treated as a failure rather than a small backup.
+
+## Kokoro
+
+`kokoro/` is text-to-speech: an OpenAI-compatible wrapper around the Kokoro-82M
+model, for the chat front-end above. It runs on this host for the same reason
+Open WebUI does — it needs no GPU, so the GPU stays on the PC with Ollama.
+
+```bash
+cd /opt/homelab/hosts/roadkill/kokoro
+docker compose up -d
+docker compose ps
+```
+
+It publishes no port. Open WebUI calls it from its own backend over `edge`, so
+the Compose service name is the address, and there is nothing for Caddy to
+route: no site block, no alias on `caddy` in `compose.yaml`, no Pi-hole record.
+That is deliberate rather than unfinished — the wrapper authenticates nobody, so
+a site block would put an open synthesis endpoint on the LAN. Nothing needs a
+reload, because no Caddyfile changed.
+
+Prove it from the network Open WebUI actually uses, not from the host:
+
+```bash
+docker run --rm --network edge curlimages/curl -sS http://kokoro:8880/health
+
+docker run --rm --network edge curlimages/curl -sS \
+  -o /dev/null -w '%{http_code} %{size_download}\n' \
+  -X POST http://kokoro:8880/v1/audio/speech \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"kokoro","voice":"af_heart","input":"roadkill is up.","response_format":"mp3"}'
+```
+
+Expect `200` and a few tens of kilobytes. The first request of a session loads
+the model and is the slow one; after that it renders faster than it plays on this
+class of CPU. The image is large — PyTorch plus the weights, baked in, so there
+is no download at boot — and the first `up -d` pulls for a while.
+
+Container logs are capped by the host's `local` driver, so a stack that misbehaves
+cannot fill the disk; `docker compose logs -f` is still where a failed pull or a
+model error shows up.
+
+### Pointing Open WebUI at it
+
+Settings → Admin → Audio:
+
+| Field | Value |
+|---|---|
+| Text-to-Speech Engine | `OpenAI` |
+| API Base URL | `http://kokoro:8880/v1` |
+| API Key | `not-needed` |
+| TTS Model | `kokoro` |
+| TTS Voice | `af_heart` |
+
+Voices are Kokoro names (`af_heart`, `af_bella`, `bm_george`, …) or the OpenAI
+names the wrapper maps (`alloy`, `echo`, `nova`, `shimmer`, …). Save, and the
+read-aloud control appears on messages.
+
+These settings live in `webui.db`, not in `openwebui/compose.yaml`: environment
+variables seed a fresh database and an admin's saved value wins afterwards. That
+is why the change belongs in the UI, and why `openwebui-backup.timer` is what
+makes it recoverable.
+
+The container holds no state. `docker compose down` and `up -d` are free; the
+only thing lost with the container is a voicepack saved through the tuner, which
+is off by default anyway.
