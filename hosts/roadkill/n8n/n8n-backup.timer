@@ -1,0 +1,17 @@
+[Unit]
+Description=Daily n8n database backup
+Documentation=file:/opt/homelab/hosts/roadkill/n8n/README.md
+
+[Timer]
+# 03:50, after the barkeep database dump at 03:30 and the Open WebUI volume
+# snapshot at 03:45. Nothing is stopped, so the minute matters less; it just
+# keeps the nightly backups from overlapping.
+OnCalendar=*-*-* 03:50:00
+RandomizedDelaySec=15min
+# A host that was off at 03:50 still gets a dump on next boot. It is a
+# snapshot, not a delta, so running late is fine.
+Persistent=true
+Unit=n8n-backup.service
+
+[Install]
+WantedBy=timers.target

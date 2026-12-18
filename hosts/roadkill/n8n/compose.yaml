@@ -1,0 +1,88 @@
+# n8n: workflow automation, backed by its own Postgres.
+#
+#   cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
+#   cd /opt/homelab/hosts/roadkill/n8n
+#   cp .env.example .env    # then fill in the two secrets, see README
+#   docker compose up -d
+#
+# Reachable only through the proxy: Caddy resolves `n8n:5678` over the shared
+# `edge` network, and this file publishes no port at all.
+name: n8n
+
+services:
+  n8n:
+    # Pinned to an exact stable release, never `latest`: n8n migrates its
+    # database on start, so an upgrade is deliberate and backed up first.
+    image: n8nio/n8n:3.6.6
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      # Secrets come from the gitignored `.env` next to this file. Both must be
+      # set before the first start; see README.md.
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
+      # Links, redirects, and webhook URLs the app generates must name the
+      # proxy, not localhost:5678, or they point at a port nothing publishes.
+      N8N_HOST: n8n.roadkill.lan
+      N8N_PROTOCOL: https
+      N8N_PORT: "5678"
+      N8N_PROXY_HOPS: "1"
+      WEBHOOK_URL: https://n8n.roadkill.lan/
+      # Binary data lives in Postgres rather than the container's filesystem so
+      # the nightly database dump is a complete backup.
+      N8N_DEFAULT_BINARY_DATA_MODE: database
+      # No usage telemetry leaves the LAN.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      # Trust Caddy's internal CA for outbound HTTPS, so workflows can call
+      # `https://*.roadkill.lan` (Metabase, Open WebUI). This appends to Node's
+      # built-in public roots instead of replacing them.
+      NODE_EXTRA_CA_CERTS: /etc/ssl/homelab/bundle.pem
+    volumes:
+      - n8n-data:/home/node/.n8n
+      # Generated, not committed — `../pki/make-bundle.sh` must run before the
+      # first `up -d`. Docker creates a *directory* at a missing bind source,
+      # so a forgotten step shows up as a file that is not a file.
+      - ../pki/bundle.pem:/etc/ssl/homelab/bundle.pem:ro
+    networks:
+      - default
+      - edge
+
+  postgres:
+    # Postgres 18's official image keeps its data under /var/lib/postgresql,
+    # not the old /var/lib/postgresql/data subdirectory.
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: n8n
+      POSTGRES_USER: n8n
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - n8n-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - default
+
+volumes:
+  n8n-data:
+    # Declared, not external: Compose creates it if absent, but never renames
+    # it. A project rename would otherwise orphan the data into a new empty
+    # volume that looks like data loss.
+    name: n8n-data
+  n8n-pgdata:
+    name: n8n-pgdata
+
+networks:
+  edge:
+    external: true
+    name: edge

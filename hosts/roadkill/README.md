@@ -13,6 +13,7 @@ here.
 | `edge`          | `compose.yaml`    | 80, 443 (and 443/udp for HTTP/3)    |
 | `tinfoil`       | `compose.tinfoil.yaml` | 127.0.0.1:3301 only            |
 | `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
+| `n8n`           | `n8n/compose.yaml` | `n8n:5678` over `edge`        |
 
 ## Names and TLS
 
@@ -24,6 +25,7 @@ resolve and browsers still warn.
 Current sites:
 
 - `barkeep.roadkill.lan` → `metabase:3000`, from the barkeep pipeline.
+- `n8n.roadkill.lan` → `n8n:5678`, the stack in `n8n/`.
 - `openwebui.roadkill.lan` → `openwebui:8080`, the stack in `openwebui/`.
 - `roadkill.lan` → redirect to `barkeep.roadkill.lan`.
 
@@ -140,6 +142,13 @@ https://barkeep.roadkill.lan/api/metabase-mcp
 
 That is why the name has to work from inside a container (`edge` alias and the
 CA bundle, both above) rather than in the browser alone.
+
+## n8n
+
+`n8n/` is workflow automation with its own Postgres container. It has its own
+README with first-start, upgrade, and restore steps: [`n8n/README.md`](n8n/README.md).
+It publishes no port; Caddy reaches it as `n8n:5678` over `edge`. Its `.env`
+(gitignored) holds the database password and the credential encryption key.
 
 ## Open WebUI
 

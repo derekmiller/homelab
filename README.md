@@ -25,6 +25,12 @@ hosts/
       backup.sh
       openwebui-backup.service
       openwebui-backup.timer
+    n8n/               # workflow automation, with its own Postgres
+      compose.yaml
+      .env.example     # copy to .env and fill in the secrets
+      backup.sh
+      n8n-backup.service
+      n8n-backup.timer
 scripts/
   check.sh             # validate every Caddyfile and Compose file, start nothing
 ```
@@ -100,8 +106,9 @@ PR against the rules in `renovate.json`; you merge it. Nothing runs on
 `roadkill`, and nothing on the host has write access to the Docker socket. No
 third-party app is installed on this repository.
 
-It manages every `image:` tag here: Caddy, the Tinfoil proxy, and Open WebUI.
-Metabase is pinned in the barkeep repository, so it is updated from there.
+It manages every `image:` tag here: Caddy, the Tinfoil proxy, Open WebUI, and
+n8n with its Postgres. Metabase is pinned in the barkeep repository, so it is
+updated from there.
 
 **GitHub Action versions are not managed.** Bumping one means editing
 `.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`
@@ -138,6 +145,8 @@ Two lanes, and one label that matters:
 - **Open WebUI** carries `needs-backup`: it migrates its SQLite database on
   start, and `openwebui-backup.timer` is what makes that safe. Take a manual
   backup before merging one of its PRs.
+- **n8n and its Postgres** also carry `needs-backup` and `manual-upgrade`: n8n
+  migrates its schema on start. Take a manual dump before merging either.
 
 A Caddy bump is the one update with a real safety net: `scripts/check.sh` runs
 `caddy validate` against the image the compose file pins, so CI checks the
