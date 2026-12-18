@@ -34,8 +34,8 @@ The first visit sets up the owner account. That account is the only thing
 protecting the instance on the LAN, so use a real password and enable 2FA if
 offered.
 
-After editing `Caddyfile` in the host directory, reload Caddy (it does not watch
-the file):
+After editing `caddy/Caddyfile` in the host directory, reload Caddy (it does
+not watch the file):
 
 ```bash
 cd /opt/homelab/hosts/roadkill

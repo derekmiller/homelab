@@ -30,17 +30,22 @@ Current sites:
 - `roadkill.lan` → redirect to `barkeep.roadkill.lan`.
 
 To add a service: attach its container to the `edge` network (an external
-network in its own Compose file), add a site block to `Caddyfile`, **add the
-same name to Caddy's `aliases:` in `compose.yaml`** (see below), then reload:
+network in its own Compose file), add a site block to `caddy/Caddyfile`,
+**add the same name to Caddy's `aliases:` in `compose.yaml`** (see below), then
+reload:
 
 ```bash
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-The image runs `caddy run` **without `--watch`**, so editing the Caddyfile
-changes nothing until that command runs — `docker compose up -d` will not
-recreate a container because a bind-mounted file changed. `reload` is graceful
-and drops no connections; `restart` does.
+`caddy/` is mounted as a directory, not a single file, so a `git pull` that
+replaces Caddyfile is seen inside the container without recreating it. The image
+runs `caddy run` **without `--watch`**, so editing the Caddyfile changes nothing
+until that reload command runs. `reload` is graceful and drops no connections;
+`restart` does.
+
+`docker compose up -d` is still needed for `compose.yaml` changes, including a
+new alias in the `aliases:` list below.
 
 Reload needs the admin endpoint, which the global block binds to
 `127.0.0.1:2019` inside the container. That is deliberate and safe: it is not
@@ -111,6 +116,8 @@ it needs no SSH key. `git pull` here works unauthenticated too.
 
 ```bash
 cd /opt/homelab && git pull && cd hosts/roadkill && docker compose up -d
+# Caddyfile changes also need a reload:
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 Run `../../scripts/check.sh` first; CI runs the same script on every push.
