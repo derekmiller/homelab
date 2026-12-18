@@ -17,7 +17,8 @@ and this repo only needs the name it answers on.
 hosts/
   roadkill/            # the always-on Linux box
     compose.yaml       # Caddy: TLS termination and routing
-    Caddyfile          # every site served from this host
+    caddy/             # mounted read-only at /etc/caddy (directory mount, not file)
+      Caddyfile        # every site served from this host
     compose.tinfoil.yaml
     README.md          # what runs here, and the addresses it answers on
     openwebui/         # chat front-end; Ollama stays on the PC
@@ -37,9 +38,9 @@ scripts/
 
 ## Adding a host
 
-Create `hosts/<name>/` with its own `compose.yaml` and `Caddyfile`. Nothing here
-is shared between hosts except the conventions, so a second host is a directory
-rather than a refactor.
+Create `hosts/<name>/` with its own `compose.yaml` and `caddy/Caddyfile`.
+Nothing here is shared between hosts except the conventions, so a second host is
+a directory rather than a refactor.
 
 Every `compose.yaml` in this repo must declare a top-level `name:`. That name
 decides the Docker volume names, and for the proxy it holds the local CA — the
@@ -65,6 +66,8 @@ Updating:
 
 ```bash
 cd /opt/homelab && git pull && cd hosts/roadkill && docker compose up -d
+# Caddyfile changes also need a reload:
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 ## Moving from an ad-hoc `/opt/edge`

@@ -35,8 +35,9 @@ for dir in hosts/*/; do
   dir=${dir%/}
   host=$(basename "$dir")
 
-  if [ ! -f "$dir/Caddyfile" ]; then
-    echo "FAIL $host: no Caddyfile"
+  caddyfile="$dir/caddy/Caddyfile"
+  if [ ! -f "$caddyfile" ]; then
+    echo "FAIL $host: no caddy/Caddyfile"
     fail=1
   fi
 
@@ -73,12 +74,12 @@ for dir in hosts/*/; do
   if [ -z "$caddy_image" ]; then
     echo "FAIL $host: no service using a caddy image in compose.yaml"
     fail=1
-  elif docker run --rm -v "$PWD/$dir/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
+  elif docker run --rm -v "$PWD/$caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
       caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
     echo "ok   $host: Caddyfile valid ($caddy_image)"
   else
     echo "FAIL $host: Caddyfile rejected by $caddy_image"
-    docker run --rm -v "$PWD/$dir/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
+    docker run --rm -v "$PWD/$caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
       caddy validate --config /etc/caddy/Caddyfile || true
     fail=1
   fi
@@ -95,7 +96,7 @@ d = json.load(sys.stdin)
 n = d['services']['caddy'].get('networks') or {}
 print('\n'.join((n.get('edge') or {}).get('aliases') or []))
 " 2>/dev/null || true)
-  for site in $(awk '/^[a-z0-9][a-z0-9.-]*[ \t]*\{/ { print $1 }' "$dir/Caddyfile" | sort -u); do
+  for site in $(awk '/^[a-z0-9][a-z0-9.-]*[ \t]*\{/ { print $1 }' "$caddyfile" | sort -u); do
     if ! grep -qxF "$site" <<<"$aliases"; then
       echo "FAIL $host: site '$site' has no network alias on caddy in compose.yaml"
       fail=1
