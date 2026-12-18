@@ -6,8 +6,8 @@ name: renovate
 #
 # Hourly on purpose. This cron decides how often Renovate *looks*; the
 # minimumReleaseAge inside renovate.json decides when a release has soaked long
-# enough to open a PR. A weekly cron here would stretch even the short Caddy and
-# Tinfoil proxy soaks by up to a week.
+# enough to open a PR. A weekly cron here would stretch the Caddy and Tinfoil
+# proxy soaks by up to a week.
 
 on:
   schedule:

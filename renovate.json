@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "schedule": ["at any time"],
-  "minimumReleaseAge": "7 days",
+  "minimumReleaseAge": "3 days",
   "dependencyDashboard": { "enabled": true },
   "automerge": false,
   "labels": ["dependencies"],
@@ -19,7 +19,7 @@
       "enabled": false
     },
     {
-      "description": "Caddy terminates TLS for every site, and allowedVersions keeps this to patch releases, so it should not wait for the global 7-day stability soak. High priority so it wins the hourly PR limit.",
+      "description": "Caddy terminates TLS for every site, and allowedVersions keeps this to patch releases, so it should not wait for the global 3-day stability soak. High priority so it wins the hourly PR limit.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["caddy"],
       "schedule": ["at any time"],
@@ -27,11 +27,9 @@
       "prPriority": 10
     },
     {
-      "description": "The proxy is pre-1.0 and its 0.x minors break flags, so use a shorter 3-day soak than the global 7-day one: a security patch arrives within days, a feature release after it has survived a few.",
+      "description": "The proxy is pre-1.0 and its 0.x minors break flags; high priority so it wins the hourly PR limit.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/tinfoilsh/tinfoil-proxy"],
-      "schedule": ["at any time"],
-      "minimumReleaseAge": "3 days",
       "prPriority": 10
     },
     {
