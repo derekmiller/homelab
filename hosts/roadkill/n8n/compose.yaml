@@ -53,6 +53,11 @@ services:
     networks:
       - default
       - edge
+      # Narrow network shared with barkeep's Postgres, created once on the host
+      # (`docker network create barkeep_data`). Keeps the database off `edge`,
+      # where every proxied service could reach it. Connect with host `db`,
+      # database `barkeep`, user `n8n_reader` (analytics views only).
+      - barkeep_data
 
   postgres:
     # Postgres 18's official image keeps its data under /var/lib/postgresql,
@@ -86,3 +91,8 @@ networks:
   edge:
     external: true
     name: edge
+  barkeep_data:
+    # Defined on the roadkill host by the barkeep deployment; external so it
+    # survives either project's `docker compose down`.
+    external: true
+    name: barkeep_data

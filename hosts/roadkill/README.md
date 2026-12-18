@@ -155,7 +155,10 @@ CA bundle, both above) rather than in the browser alone.
 `n8n/` is workflow automation with its own Postgres container. It has its own
 README with first-start, upgrade, and restore steps: [`n8n/README.md`](n8n/README.md).
 It publishes no port; Caddy reaches it as `n8n:5678` over `edge`. Its `.env`
-(gitignored) holds the database password and the credential encryption key.
+(gitignored) holds the database password and the credential encryption key. It
+also joins the external `barkeep_data` network, which gives workflows access to
+barkeep's Postgres as the analytics-only `n8n_reader` role without putting the
+database on `edge`; see [`n8n/README.md`](n8n/README.md#connecting-to-barkeep-postgres).
 
 ## Open WebUI
 
