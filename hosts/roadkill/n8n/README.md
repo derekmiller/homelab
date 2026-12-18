@@ -56,6 +56,34 @@ docker compose up -d n8n
 The image tag is pinned to an exact stable release. Renovate opens PRs labelled
 `needs-backup` and `manual-upgrade`; do not merge one without a fresh backup.
 
+## Connecting to barkeep Postgres
+
+n8n joins the external `barkeep_data` network (created once on the host by the
+barkeep deployment, `docker network create barkeep_data`) in addition to
+`default` and `edge`. From an n8n Postgres credential use:
+
+| Field | Value |
+| ----- | ----- |
+| Host | `db` |
+| Port | `5432` |
+| Database | `barkeep` |
+| User | `n8n_reader` |
+| Password | set out of band in barkeep (`\password n8n_reader`) |
+
+`n8n_reader` is a login in `analytics_reader`: it can query the `analytics`
+views and cannot see `core`. Do not connect as the `barkeep` owner role. The
+barkeep checkout's `deploy/README.md` covers creating the network, applying
+migration `009`, and setting the password.
+
+Verify routing from the n8n container before editing the credential:
+
+```bash
+docker compose exec n8n getent hosts db
+```
+
+An empty answer means n8n is not on `barkeep_data` or barkeep's `db` has not
+been recreated with its override; n8n reports `getaddrinfo EAI_AGAIN db`.
+
 ## Backups
 
 `n8n-backup.timer` dumps the database nightly at 03:50 via `backup.sh`. It runs
