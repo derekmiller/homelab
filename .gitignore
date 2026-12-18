@@ -11,6 +11,7 @@ hosts/roadkill/pki/bundle.pem
 # Local overrides, if one is ever needed. Tracked config should not need it.
 .env
 .env.*
+!.env.example
 
 # Caddy internal CA private key — never commit
 *.key

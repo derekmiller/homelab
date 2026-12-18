@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+#
+# Dump the n8n Postgres database, verify the dump, rotate old copies, and
+# optionally copy the new one off the host.
+#
+# Run by n8n-backup.service, but safe to run by hand:
+#
+#   ./backup.sh
+#
+# Environment:
+#   N8N_REPO_DIR      checkout to run compose in   (/opt/homelab/hosts/roadkill/n8n)
+#   N8N_BACKUP_DIR    where dumps are written      (/var/lib/n8n-backup)
+#   N8N_BACKUP_KEEP   days of dumps to keep        (14)
+#   N8N_BACKUP_REMOTE rsync target, e.g. user@mac:/vol/n8n
+#
+# pg_dump runs against the live database; it takes a consistent snapshot
+# without stopping n8n. Credentials stored by n8n are encrypted with
+# N8N_ENCRYPTION_KEY (in the gitignored .env), which is deliberately not in
+# this dump — back that key up separately or the dump cannot restore them.
+#
+set -euo pipefail
+
+repo_dir="${N8N_REPO_DIR:-/opt/homelab/hosts/roadkill/n8n}"
+backup_dir="${N8N_BACKUP_DIR:-/var/lib/n8n-backup}"
+keep="${N8N_BACKUP_KEEP:-14}"
+remote="${N8N_BACKUP_REMOTE:-}"
+
+cd "$repo_dir"
+mkdir -p "$backup_dir"
+
+stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
+target="${backup_dir}/n8n-${stamp}.sql.gz"
+
+fail() {
+    printf 'backup failed: %s\n' "$1" >&2
+    rm -f "$target"
+    exit 1
+}
+
+if ! docker compose exec -T postgres pg_dump -U n8n -d n8n | gzip > "$target"; then
+    fail "pg_dump returned nonzero"
+fi
+
+[[ -s $target ]] || fail "dump is empty"
+
+gzip -t "$target" || fail "dump is not valid gzip"
+
+# pg_dump only prints this marker after a complete dump; its absence means the
+# stream was cut short, and an archive that restores half a schema is worse
+# than no archive.
+gzip -dc "$target" | grep -q -- '-- PostgreSQL database dump complete' \
+    || fail "dump is missing the pg_dump completion marker"
+
+size=$(du -h "$target" | cut -f1)
+printf 'wrote %s (%s)\n' "$target" "$size"
+
+# Rotation runs after the new dump is verified, so a failing backup never
+# deletes the last good copy.
+deleted=$(find "$backup_dir" -maxdepth 1 -type f -name '*.sql.gz' \
+    -mtime +"$keep" -print -delete | wc -l)
+printf 'rotated %s dump(s) older than %s days\n' "$deleted" "$keep"
+
+if [[ -n $remote ]]; then
+    command -v rsync >/dev/null 2>&1 \
+        || fail "N8N_BACKUP_REMOTE is set but rsync is not installed"
+    rsync -a --partial "$target" "${remote%/}/" \
+        || fail "off-box copy to ${remote} failed"
+    printf 'copied to %s\n' "$remote"
+fi

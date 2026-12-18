@@ -1,0 +1,22 @@
+[Unit]
+Description=Back up the n8n Postgres database
+Documentation=file:/opt/homelab/hosts/roadkill/n8n/README.md
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+SyslogIdentifier=n8n-backup
+WorkingDirectory=/opt/homelab/hosts/roadkill/n8n
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin
+# systemd creates /var/lib/n8n-backup owned by root, mode 0700: the dump
+# contains every workflow and encrypted credential.
+StateDirectory=n8n-backup
+StateDirectoryMode=0700
+# Optional overrides: N8N_BACKUP_KEEP, N8N_BACKUP_REMOTE.
+EnvironmentFile=-/etc/n8n/backup.env
+ExecStart=/usr/bin/env bash /opt/homelab/hosts/roadkill/n8n/backup.sh
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
