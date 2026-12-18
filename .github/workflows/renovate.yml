@@ -4,10 +4,10 @@ name: renovate
 # no third party holds a GitHub App, and the only credential is a token you
 # scope to this repo yourself.
 #
-# Hourly on purpose. This cron decides how often Renovate *looks*; the schedule
-# inside renovate.json decides when it may open a PR. A weekly cron here would
-# silence the urgent lane for Caddy and the Tinfoil proxy, which are meant to
-# skip the weekly window.
+# Hourly on purpose. This cron decides how often Renovate *looks*; the
+# minimumReleaseAge inside renovate.json decides when a release has soaked long
+# enough to open a PR. A weekly cron here would stretch the Caddy and Tinfoil
+# proxy soaks by up to a week.
 
 on:
   schedule:
