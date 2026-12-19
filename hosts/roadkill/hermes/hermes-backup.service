@@ -1,0 +1,22 @@
+[Unit]
+Description=Back up the Hermes Agent data volume
+Documentation=file:/opt/homelab/hosts/roadkill/hermes/README.md
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+SyslogIdentifier=hermes-backup
+WorkingDirectory=/opt/homelab/hosts/roadkill/hermes
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin
+# systemd creates /var/lib/hermes-backup owned by root, mode 0700: the archive
+# contains every chat, memory, and anything stored in the agent's own .env.
+StateDirectory=hermes-backup
+StateDirectoryMode=0700
+# Optional overrides: HERMES_BACKUP_KEEP, HERMES_BACKUP_REMOTE.
+EnvironmentFile=-/etc/hermes/backup.env
+ExecStart=/usr/bin/env bash /opt/homelab/hosts/roadkill/hermes/backup.sh
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
