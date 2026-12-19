@@ -13,7 +13,7 @@ services:
   n8n:
     # Pinned to an exact stable release, never `latest`: n8n migrates its
     # database on start, so an upgrade is deliberate and backed up first.
-    image: n8nio/n8n:3.6.6
+    image: n8nio/n8n:3.7.1
     restart: unless-stopped
     depends_on:
       postgres:
