@@ -5,7 +5,7 @@ Two files are **generated here, not committed**:
 | File             | What it is                                                     | Used by |
 | ---------------- | -------------------------------------------------------------- | ------- |
 | `caddy-root.crt` | the public root certificate of the Caddy that serves `edge`     | device trust stores (phone, Mac) |
-| `bundle.pem`     | that root **plus** the public roots from the Open WebUI image   | Open WebUI (`AIOHTTP_CLIENT_SSL_CERT_FILE`) and n8n (`NODE_EXTRA_CA_CERTS`) |
+| `bundle.pem`     | that root **plus** the public roots from the Open WebUI image   | Open WebUI (`AIOHTTP_CLIENT_SSL_CERT_FILE`), n8n and Hermes Agent (`NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, etc.) |
 
 ```bash
 ./make-bundle.sh
@@ -50,6 +50,7 @@ leaf certificate becomes untrusted, and both files here are stale:
 cd .. && docker compose up -d caddy
 cd openwebui && docker compose up -d
 cd ../n8n && docker compose up -d
+cd ../hermes && docker compose up -d
 ```
 
 Then reinstall `caddy-root.crt` on each device — every browser will show

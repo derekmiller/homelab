@@ -27,6 +27,12 @@ barkeep.roadkill.lan {
 	reverse_proxy metabase:3000
 }
 
+# Hermes Agent. The gateway also serves the browser Webapp on 9120.
+hermes.roadkill.lan {
+	tls internal
+	reverse_proxy hermes:9120
+}
+
 # n8n. Workflow automation, backed by its own Postgres in the n8n stack.
 n8n.roadkill.lan {
 	tls internal

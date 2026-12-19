@@ -1,0 +1,30 @@
+# Seed config for Hermes, copied into the hermes-data volume on first start.
+# After that the volume copy is the source of truth; edit it through the
+# Webapp or `docker compose exec hermes hermes config set ...`.
+
+# Browser UI, served by the gateway on 9120 and proxied by Caddy.
+# A non-loopback host with public_url requires a sign-in provider; the basic
+# username/password provider is supplied by the environment in compose.yaml.
+webapp:
+  enabled: true
+  host: 0.0.0.0
+  port: 9120
+  public_url: https://hermes.roadkill.lan
+
+dashboard:
+  # Caddy is on the `edge` network, whose Docker subnet is inside this private
+  # range. Trusting the proxy lets X-Forwarded-Proto: https set Secure cookies.
+  trusted_proxies:
+    - "172.16.0.0/12"
+
+# Open WebUI as an OpenAI-compatible model provider. Its OpenAI-compatible
+# endpoint is /api/chat/completions, so the base URL ends at /api. The API key
+# comes from OPENWEBUI_API_KEY in the gitignored .env. Pick a model from Open
+# WebUI after first start:
+#   docker compose exec hermes hermes model
+# or set it directly:
+#   docker compose exec hermes hermes config set model.default <model-name>
+model:
+  provider: custom
+  base_url: https://openwebui.roadkill.lan/api
+  key_env: OPENWEBUI_API_KEY
