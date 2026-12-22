@@ -44,7 +44,7 @@
       "labels": ["manual-upgrade"]
     },
     {
-      "description": "Open WebUI migrates its SQLite database on start, with auth on. Back up first, per hosts/roadkill/README.md.",
+      "description": "Open WebUI migrates its SQLite database on start. Back up first, per hosts/roadkill/README.md.",
       "matchPackageNames": ["ghcr.io/open-webui/open-webui"],
       "labels": ["needs-backup", "manual-upgrade"]
     },

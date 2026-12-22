@@ -77,6 +77,11 @@ cd /opt/homelab && git pull && cd hosts/roadkill && docker compose up -d
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
+This root Compose project is Caddy; the `tinfoil` stack uses its own
+`compose.tinfoil.yaml`. Each app stack (`openwebui/`, `n8n/`, `hermes/`) is a
+separate Compose project and is updated from its own directory after the pull,
+as documented in its README.
+
 ## Moving from an ad-hoc `/opt/edge`
 
 If Caddy already runs from a directory that is not this clone, the project name
@@ -142,9 +147,10 @@ without repository activity**. If PRs stop arriving, run
 `gh workflow list --all` before suspecting the configuration.
 
 **A merged PR is not a deployment.** Nothing restarts. `hosts/roadkill` still
-needs `git pull && docker compose up -d`, and the `openwebui/` stack still needs
-its own `up -d` from its own directory. That is deliberate: `edge_caddy_data`
-holds the LAN's local CA, so a proxy restart is never incidental.
+needs `git pull && docker compose up -d` for Caddy, and each app stack
+(`openwebui/`, `n8n/`, `hermes/`) needs its own `up -d` from its own directory.
+That is deliberate: `edge_caddy_data` holds the LAN's local CA, so a proxy
+restart is never incidental.
 
 Release age, priority, and labels:
 
@@ -157,11 +163,14 @@ Release age, priority, and labels:
 - **The Tinfoil proxy** uses the same three-day soak but wins the hourly PR
   limit (`prPriority: 10`). It is pre-1.0, and its 0.x minors have changed CLI
   flags before.
-- **Open WebUI** carries `needs-backup`: it migrates its SQLite database on
-  start, and `openwebui-backup.timer` is what makes that safe. Take a manual
-  backup before merging one of its PRs.
+- **Open WebUI** carries `needs-backup` and `manual-upgrade`: it migrates its
+  SQLite database on start, and `openwebui-backup.timer` is what makes that
+  safe. Take a manual backup before merging one of its PRs.
 - **n8n and its Postgres** also carry `needs-backup` and `manual-upgrade`: n8n
-  migrates its schema on start. Take a manual dump before merging either.
+  migrates its schema on start. Take a manual dump before merging either. A
+  Postgres **major** bump cannot reuse the old data directory, so follow the
+  fresh-volume dump-and-restore procedure in
+  [`hosts/roadkill/n8n/README.md`](hosts/roadkill/n8n/README.md#postgresql-major-upgrades).
 - **Hermes Agent** carries `needs-backup` and `manual-upgrade`: it migrates its
   saved state on start. Take a manual backup before merging one.
 

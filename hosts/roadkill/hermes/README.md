@@ -97,8 +97,9 @@ stops if the PC is off or asleep.
 
 ## Upgrading
 
-Hermes migrates its saved state on start. Take a manual backup, check the
-release notes, then:
+Hermes migrates its saved state on start. Take a manual backup with
+`sudo systemctl start hermes-backup` (install the unit from
+[Backups](#backups) if needed), check the release notes, then:
 
 ```bash
 cd /opt/homelab/hosts/roadkill/hermes
@@ -132,15 +133,19 @@ and memory is in there. Back up `.env` separately — it holds the login and the
 Open WebUI API key and is not in the archive unless you added keys through the
 Webapp (which stores them in the volume's `.env`).
 
-Restore by stopping the container, unpacking the archive into a fresh
+Restore by stopping the container, unpacking the newest archive into a fresh
 `hermes-data` volume, and starting it again:
 
 ```bash
 cd /opt/homelab/hosts/roadkill/hermes
+archive="$(sudo find /var/lib/hermes-backup -maxdepth 1 -name 'hermes-data-*.tgz' \
+  -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+echo "$archive"
+
 docker compose down
 docker volume rm hermes-data
 docker volume create hermes-data
-docker run --rm -v hermes-data:/data -v /var/lib/hermes-backup:/backup alpine:3.24 \
-  tar xzf "/backup/hermes-data-<timestamp>.tgz" -C /data
+docker run --rm -v hermes-data:/data -v "$archive":/archive.tgz:ro alpine:3.24 \
+  tar xzf /archive.tgz -C /data
 docker compose up -d
 ```

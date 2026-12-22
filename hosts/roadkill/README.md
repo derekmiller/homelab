@@ -122,6 +122,10 @@ cd /opt/homelab && git pull && cd hosts/roadkill && docker compose up -d
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
+This root Compose project starts Caddy only. The application stacks in
+`openwebui/`, `n8n/`, and `hermes/` are separate Compose projects; update each
+from its own directory per its README.
+
 Run `../../scripts/check.sh` first; CI runs the same script on every push.
 
 ## The one irreversible mistake
@@ -199,13 +203,51 @@ handshake fails with `unable to get local issuer certificate`. Docker creates a
 the first thing to check is that the bundle was generated.
 
 The `WEBUI_AUTH` value here is `"False"`, left over from the migration off the
-PC — so auth is **off**, whatever the comment above it said when this file was
-written. Turn it on: the first account created at the sign-in page becomes the
-admin, and the Metabase MCP connector stores its OAuth token per Open WebUI
-user, so a real one is not optional. Chats made while auth was off belong to the
-built-in anonymous user, so they may not appear under that account — the rows are
-still in `webui.db`, and reassigning them is a deliberate SQL change against a
-verified backup, not a default.
+PC — so auth is **off**. Turn it on: the first account created at the sign-in
+page becomes the admin, and the Metabase MCP connector stores its OAuth token
+per Open WebUI user, so a real one is not optional. Chats made while auth was
+off belong to the built-in anonymous user, so they may not appear under that
+account — the rows are still in `webui.db`, and reassigning them is a deliberate
+SQL change against a verified backup, not a default.
+
+### Upgrading
+
+Open WebUI migrates `webui.db` in place on start. Renovate PRs carry
+`needs-backup` and `manual-upgrade`; take a fresh backup and review the release
+notes before deploying one.
+
+1. Take a backup through the systemd unit. The default backup directory is
+   root-only, so a plain `./backup.sh` as your normal user fails on `mkdir`.
+   If the unit is not installed yet, install it from [Backups](#backups) first:
+
+   ```bash
+   sudo systemctl start openwebui-backup
+   systemctl status openwebui-backup --no-pager
+   sudo ls -lt /var/lib/openwebui-backup | head
+   ```
+
+2. Merge the PR and pull on the host:
+
+   ```bash
+   cd /opt/homelab
+   git pull
+   ```
+
+3. Deploy from the stack's own directory (`hosts/roadkill` does not include this
+   Compose project), then watch startup and migrations settle:
+
+   ```bash
+   cd /opt/homelab/hosts/roadkill/openwebui
+   docker compose pull openwebui
+   docker compose up -d
+   docker compose ps
+   docker compose logs --tail=100 openwebui
+   ```
+
+4. Verify `https://openwebui.roadkill.lan`: existing chats and models load, the
+   Ollama upstream works, and Hermes can still list/use Open WebUI models. If
+   the update fails, revert the image tag in `compose.yaml` and restore the
+   pre-update backup as described below.
 
 ### Backups
 
@@ -226,3 +268,22 @@ sudo systemctl start openwebui-backup     # once, now
 Archives land in `/var/lib/openwebui-backup`, root-owned and mode 0700: every
 chat is in there. A failed run never rotates away the last good copy, and an
 archive without `./webui.db` is treated as a failure rather than a small backup.
+
+Run backups with `sudo systemctl start openwebui-backup`, or as root with
+`sudo ./backup.sh`. To restore a backup after a failed update, revert the image
+tag in `openwebui/compose.yaml` to the previous version first, then replace the
+volume from the newest archive:
+
+```bash
+cd /opt/homelab/hosts/roadkill/openwebui
+archive="$(sudo find /var/lib/openwebui-backup -maxdepth 1 -name 'open-webui-*.tgz' \
+  -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+echo "$archive"
+
+docker compose down
+docker volume rm open-webui
+docker volume create open-webui
+docker run --rm -v open-webui:/data -v "$archive":/archive.tgz:ro alpine:3.24 \
+  tar xzf /archive.tgz -C /data
+docker compose up -d
+```
