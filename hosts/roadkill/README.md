@@ -217,7 +217,8 @@ Open WebUI migrates `webui.db` in place on start. Renovate PRs carry
 notes before deploying one.
 
 1. Take a backup through the systemd unit. The default backup directory is
-   root-only, so a plain `./backup.sh` as your normal user fails on `mkdir`:
+   root-only, so a plain `./backup.sh` as your normal user fails on `mkdir`.
+   If the unit is not installed yet, install it from [Backups](#backups) first:
 
    ```bash
    sudo systemctl start openwebui-backup
@@ -240,7 +241,7 @@ notes before deploying one.
    docker compose pull openwebui
    docker compose up -d
    docker compose ps
-   docker compose logs --tail=100 -f openwebui
+   docker compose logs --tail=100 openwebui
    ```
 
 4. Verify `https://openwebui.roadkill.lan`: existing chats and models load, the

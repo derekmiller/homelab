@@ -45,7 +45,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ## Upgrading
 
 n8n migrates its Postgres schema on start. Take a manual backup with
-`sudo systemctl start n8n-backup`, read the release notes, then:
+`sudo systemctl start n8n-backup` (install the unit from
+[Backups](#backups) if needed), read the release notes, then:
 
 ```bash
 cd /opt/homelab/hosts/roadkill/n8n
@@ -71,7 +72,7 @@ is not in the dump, and a restore without it brings back workflows but not
 usable credentials.
 
 1. Take a fresh dump and capture its path in `$dump` for the later restore
-   step:
+   step (install the unit from [Backups](#backups) first if needed):
 
    ```bash
    sudo systemctl start n8n-backup
