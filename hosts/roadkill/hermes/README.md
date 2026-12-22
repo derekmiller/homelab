@@ -97,8 +97,8 @@ stops if the PC is off or asleep.
 
 ## Upgrading
 
-Hermes migrates its saved state on start. Take a manual backup, check the
-release notes, then:
+Hermes migrates its saved state on start. Take a manual backup with
+`sudo systemctl start hermes-backup`, check the release notes, then:
 
 ```bash
 cd /opt/homelab/hosts/roadkill/hermes

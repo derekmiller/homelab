@@ -122,6 +122,10 @@ cd /opt/homelab && git pull && cd hosts/roadkill && docker compose up -d
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
+This root Compose project starts Caddy only. The application stacks in
+`openwebui/`, `n8n/`, and `hermes/` are separate Compose projects; update each
+from its own directory per its README.
+
 Run `../../scripts/check.sh` first; CI runs the same script on every push.
 
 ## The one irreversible mistake
@@ -199,13 +203,12 @@ handshake fails with `unable to get local issuer certificate`. Docker creates a
 the first thing to check is that the bundle was generated.
 
 The `WEBUI_AUTH` value here is `"False"`, left over from the migration off the
-PC — so auth is **off**, whatever the comment above it said when this file was
-written. Turn it on: the first account created at the sign-in page becomes the
-admin, and the Metabase MCP connector stores its OAuth token per Open WebUI
-user, so a real one is not optional. Chats made while auth was off belong to the
-built-in anonymous user, so they may not appear under that account — the rows are
-still in `webui.db`, and reassigning them is a deliberate SQL change against a
-verified backup, not a default.
+PC — so auth is **off**. Turn it on: the first account created at the sign-in
+page becomes the admin, and the Metabase MCP connector stores its OAuth token
+per Open WebUI user, so a real one is not optional. Chats made while auth was
+off belong to the built-in anonymous user, so they may not appear under that
+account — the rows are still in `webui.db`, and reassigning them is a deliberate
+SQL change against a verified backup, not a default.
 
 ### Upgrading
 

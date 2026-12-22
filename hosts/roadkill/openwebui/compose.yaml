@@ -18,9 +18,10 @@ services:
     image: ghcr.io/open-webui/open-webui:v0.14.3
     restart: unless-stopped
     environment:
-      # Auth was off on the PC. It is on here: the first account created at the
-      # sign-in page becomes the admin. Existing chats belong to the built-in
-      # anonymous user, so they are not automatically visible to that account —
+      # Auth is off here: WEBUI_AUTH is "False", carried over from the migration
+      # off the PC. When it is turned on, the first account created at the
+      # sign-in page becomes the admin; existing chats belong to the built-in
+      # anonymous user and are not automatically visible to that account —
       # check before assuming, and see README.md.
       WEBUI_AUTH: "False"
       # Links and redirects the app generates must name the proxy, not

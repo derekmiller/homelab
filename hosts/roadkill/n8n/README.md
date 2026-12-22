@@ -44,8 +44,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 
 ## Upgrading
 
-n8n migrates its Postgres schema on start. Take a manual backup, read the
-release notes, then:
+n8n migrates its Postgres schema on start. Take a manual backup with
+`sudo systemctl start n8n-backup`, read the release notes, then:
 
 ```bash
 cd /opt/homelab/hosts/roadkill/n8n
