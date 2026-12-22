@@ -70,12 +70,15 @@ and make sure the `N8N_ENCRYPTION_KEY` from `.env` is saved somewhere safe: it
 is not in the dump, and a restore without it brings back workflows but not
 usable credentials.
 
-1. Take a fresh dump and note its path:
+1. Take a fresh dump and capture its path in `$dump` for the later restore
+   step:
 
    ```bash
    sudo systemctl start n8n-backup
    systemctl status n8n-backup --no-pager
-   sudo ls -lt /var/lib/n8n-backup | head
+   dump="$(sudo find /var/lib/n8n-backup -maxdepth 1 -name 'n8n-*.sql.gz' \
+     -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+   echo "$dump"
    ```
 
 2. Merge the Renovate PR and pull the new Compose file:
@@ -108,7 +111,7 @@ usable credentials.
    `psql` fail instead of silently continuing past a bad statement:
 
    ```bash
-   gunzip -c /var/lib/n8n-backup/n8n-<timestamp>.sql.gz \
+   sudo gunzip -c "$dump" \
      | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U n8n -d n8n
    ```
 
@@ -182,7 +185,10 @@ fresh database with:
 ```bash
 cd /opt/homelab/hosts/roadkill/n8n
 docker compose stop n8n
-gunzip -c /var/lib/n8n-backup/n8n-<timestamp>.sql.gz \
+dump="$(sudo find /var/lib/n8n-backup -maxdepth 1 -name 'n8n-*.sql.gz' \
+  -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+echo "$dump"
+sudo gunzip -c "$dump" \
   | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U n8n -d n8n
 docker compose start n8n
 ```
