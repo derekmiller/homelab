@@ -48,7 +48,11 @@ gzip -t "$target" || fail "dump is not valid gzip"
 # pg_dump only prints this marker after a complete dump; its absence means the
 # stream was cut short, and an archive that restores half a schema is worse
 # than no archive.
-gzip -dc "$target" | grep -q -- '-- PostgreSQL database dump complete' \
+#
+# Do not use grep -q here: with pipefail, an early grep exit sends SIGPIPE to
+# gzip, which then fails the pipeline even though the marker was found. Redirect
+# grep's output instead so it consumes the whole stream.
+gzip -dc "$target" | grep -F -- '-- PostgreSQL database dump complete' >/dev/null \
     || fail "dump is missing the pg_dump completion marker"
 
 size=$(du -h "$target" | cut -f1)
