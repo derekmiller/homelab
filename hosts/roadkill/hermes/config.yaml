@@ -28,3 +28,11 @@ model:
   provider: custom
   base_url: https://openwebui.roadkill.lan/api
   key_env: OPENWEBUI_API_KEY
+
+# Register the same endpoint as a named provider. `hermes model` only probes
+# endpoints saved here (or under `providers:`); without this entry the picker
+# warns "Unknown provider 'custom'" and never lists Open WebUI's models.
+custom_providers:
+  - name: Open WebUI
+    base_url: https://openwebui.roadkill.lan/api
+    key_env: OPENWEBUI_API_KEY
