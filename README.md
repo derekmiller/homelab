@@ -120,11 +120,15 @@ dashboard lists those updates as ignored; change them by hand, and pin the new
 commit sha rather than a tag.
 
 The workflow runs **hourly**, and that is deliberate: the cron decides how often
-Renovate looks, while the schedule inside `renovate.json` is the real gate. A
-weekly cron here would also silence the urgent lane below. It authenticates with
-`RENOVATE_TOKEN`, a fine-grained token scoped to this repository with
-`contents: write`, `pull_requests: write`, and `issues: write` (the last is for
-the Dependency Dashboard). The default `GITHUB_TOKEN` keeps read-only access.
+Renovate looks, while the three-day `minimumReleaseAge` inside `renovate.json`
+decides when a release may open a PR. It authenticates with `RENOVATE_TOKEN`, a
+fine-grained token scoped to this repository with `contents: write`,
+`pull_requests: write`, `issues: write` (for the Dependency Dashboard), and
+`statuses: write`. The last is required because `minimumReleaseAge` makes
+Renovate set the `renovate/stability-days` commit status; if the token cannot
+post statuses, Renovate aborts with "Repository has changed during renovation"
+after pushing the branch and never opens the PR. The default `GITHUB_TOKEN`
+keeps read-only access.
 
 One cost of running on Actions: a scheduled workflow is **disabled after 60 days
 without repository activity**. If PRs stop arriving, run
@@ -135,16 +139,17 @@ needs `git pull && docker compose up -d`, and the `openwebui/` stack still needs
 its own `up -d` from its own directory. That is deliberate: `edge_caddy_data`
 holds the LAN's local CA, so a proxy restart is never incidental.
 
-Two lanes, and one label that matters:
+Release age, priority, and labels:
 
-- **Routine** changes wait for the weekly schedule.
-- **Caddy** skips both the schedule and the stability window. It terminates TLS
-  for every site, and `allowedVersions` keeps it to patch releases, so there is
-  nothing to soak.
-- **The Tinfoil proxy** skips the schedule but keeps a three-day stability
-  window. It is pre-1.0, and its 0.x minors have changed CLI flags before: a
-  security patch still arrives within days, a feature release only after it has
-  survived a few.
+- **Routine** updates soak for three days after release, then Renovate opens the
+  PR on its next hourly run. This is a rolling age gate, not a weekly calendar
+  window, so a release published just after a run is not delayed a week.
+- **Caddy** skips the soak (`minimumReleaseAge: "0 days"`) and wins the hourly
+  PR limit (`prPriority: 10`). It terminates TLS for every site, and
+  `allowedVersions` keeps it to patch releases, so there is nothing to soak.
+- **The Tinfoil proxy** uses the same three-day soak but wins the hourly PR
+  limit (`prPriority: 10`). It is pre-1.0, and its 0.x minors have changed CLI
+  flags before.
 - **Open WebUI** carries `needs-backup`: it migrates its SQLite database on
   start, and `openwebui-backup.timer` is what makes that safe. Take a manual
   backup before merging one of its PRs.
