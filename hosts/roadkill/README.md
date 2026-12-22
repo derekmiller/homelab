@@ -207,6 +207,44 @@ built-in anonymous user, so they may not appear under that account — the rows 
 still in `webui.db`, and reassigning them is a deliberate SQL change against a
 verified backup, not a default.
 
+### Upgrading
+
+Open WebUI migrates `webui.db` in place on start. Renovate PRs carry
+`needs-backup` and `manual-upgrade`; take a fresh backup and review the release
+notes before deploying one.
+
+1. Take a backup through the systemd unit. The default backup directory is
+   root-only, so a plain `./backup.sh` as your normal user fails on `mkdir`:
+
+   ```bash
+   sudo systemctl start openwebui-backup
+   systemctl status openwebui-backup --no-pager
+   sudo ls -lt /var/lib/openwebui-backup | head
+   ```
+
+2. Merge the PR and pull on the host:
+
+   ```bash
+   cd /opt/homelab
+   git pull
+   ```
+
+3. Deploy from the stack's own directory (`hosts/roadkill` does not include this
+   Compose project), then watch startup and migrations settle:
+
+   ```bash
+   cd /opt/homelab/hosts/roadkill/openwebui
+   docker compose pull openwebui
+   docker compose up -d
+   docker compose ps
+   docker compose logs --tail=100 -f openwebui
+   ```
+
+4. Verify `https://openwebui.roadkill.lan`: existing chats and models load, the
+   Ollama upstream works, and Hermes can still list/use Open WebUI models. If
+   the update fails, revert the image tag in `compose.yaml` and restore the
+   pre-update backup as described below.
+
 ### Backups
 
 `openwebui-backup.timer` takes a nightly snapshot at 03:45. It stops the
@@ -226,3 +264,22 @@ sudo systemctl start openwebui-backup     # once, now
 Archives land in `/var/lib/openwebui-backup`, root-owned and mode 0700: every
 chat is in there. A failed run never rotates away the last good copy, and an
 archive without `./webui.db` is treated as a failure rather than a small backup.
+
+Run backups with `sudo systemctl start openwebui-backup`, or as root with
+`sudo ./backup.sh`. To restore a backup after a failed update, revert the image
+tag in `openwebui/compose.yaml` to the previous version first, then replace the
+volume from the newest archive:
+
+```bash
+cd /opt/homelab/hosts/roadkill/openwebui
+archive="$(sudo find /var/lib/openwebui-backup -maxdepth 1 -name 'open-webui-*.tgz' \
+  -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+echo "$archive"
+
+docker compose down
+docker volume rm open-webui
+docker volume create open-webui
+docker run --rm -v open-webui:/data -v "$archive":/archive.tgz:ro alpine:3.24 \
+  tar xzf /archive.tgz -C /data
+docker compose up -d
+```

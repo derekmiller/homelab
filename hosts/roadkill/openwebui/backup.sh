@@ -3,9 +3,10 @@
 # Snapshot the Open WebUI data volume — chats, uploads, and webui.db — verify
 # the archive, rotate old copies, and optionally copy the new one off the host.
 #
-# Run by openwebui-backup.service, but safe to run by hand:
+# Run by openwebui-backup.service. Safe to run by hand as root (the default
+# backup directory is root-only):
 #
-#   ./backup.sh
+#   sudo ./backup.sh
 #
 # Environment:
 #   OPENWEBUI_REPO_DIR      checkout to run compose in   (/opt/homelab/hosts/roadkill/openwebui)

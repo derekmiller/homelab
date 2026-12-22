@@ -3,9 +3,10 @@
 # Snapshot the Hermes data volume — config, sessions, memories, skills — verify
 # the archive, rotate old copies, and optionally copy the new one off the host.
 #
-# Run by hermes-backup.service, but safe to run by hand:
+# Run by hermes-backup.service. Safe to run by hand as root (the default
+# backup directory is root-only):
 #
-#   ./backup.sh
+#   sudo ./backup.sh
 #
 # Environment:
 #   HERMES_REPO_DIR      checkout to run compose in   (/opt/homelab/hosts/roadkill/hermes)

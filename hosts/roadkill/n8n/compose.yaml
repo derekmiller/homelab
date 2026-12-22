@@ -60,8 +60,9 @@ services:
       - barkeep_data
 
   postgres:
-    # Postgres 18's official image keeps its data under /var/lib/postgresql,
-    # not the old /var/lib/postgresql/data subdirectory.
+    # Postgres 18+ official images keep versioned data under
+    # /var/lib/postgresql, not /var/lib/postgresql/data. A major-version bump
+    # needs a dump and a fresh volume; see README.md#postgresql-major-upgrades.
     image: postgres:19.0-alpine
     restart: unless-stopped
     environment:

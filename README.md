@@ -161,7 +161,10 @@ Release age, priority, and labels:
   start, and `openwebui-backup.timer` is what makes that safe. Take a manual
   backup before merging one of its PRs.
 - **n8n and its Postgres** also carry `needs-backup` and `manual-upgrade`: n8n
-  migrates its schema on start. Take a manual dump before merging either.
+  migrates its schema on start. Take a manual dump before merging either. A
+  Postgres **major** bump cannot reuse the old data directory, so follow the
+  fresh-volume dump-and-restore procedure in
+  [`hosts/roadkill/n8n/README.md`](hosts/roadkill/n8n/README.md#postgresql-major-upgrades).
 - **Hermes Agent** carries `needs-backup` and `manual-upgrade`: it migrates its
   saved state on start. Take a manual backup before merging one.
 
