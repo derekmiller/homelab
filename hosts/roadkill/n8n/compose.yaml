@@ -62,7 +62,7 @@ services:
   postgres:
     # Postgres 18's official image keeps its data under /var/lib/postgresql,
     # not the old /var/lib/postgresql/data subdirectory.
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: n8n
