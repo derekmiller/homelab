@@ -78,7 +78,11 @@ gzip -t "$target" || fail "archive is not valid gzip"
 # state.db is the file whose absence makes an archive useless. Checking it
 # catches a volume that was empty or unmounted, which tar would happily archive
 # as nothing at all.
-tar -tzf "$target" | grep -qx './state.db' || fail "archive has no ./state.db"
+#
+# Do not use grep -q here: with pipefail, an early grep exit sends SIGPIPE to
+# tar, which then fails the pipeline even though the entry was found. Redirect
+# grep's output instead so it consumes the whole listing.
+tar -tzf "$target" | grep -Fx './state.db' >/dev/null || fail "archive has no ./state.db"
 
 size=$(du -h "$target" | cut -f1)
 printf 'wrote %s (%s)\n' "$target" "$size"
