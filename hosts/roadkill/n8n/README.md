@@ -56,6 +56,79 @@ docker compose up -d n8n
 The image tag is pinned to an exact stable release. Renovate opens PRs labelled
 `needs-backup` and `manual-upgrade`; do not merge one without a fresh backup.
 
+### PostgreSQL major upgrades
+
+A Postgres major version bump (for example `18` to `19`) cannot start on the
+previous major's data directory. The official image keeps versioned data under
+`/var/lib/postgresql`, and Postgres refuses to open files written by an older
+major version. Treat the upgrade as a dump and restore into a fresh volume,
+not an in-place image bump.
+
+Renovate labels the Postgres PR `needs-backup` and `manual-upgrade`. Take the
+dump with the **old** Postgres container before pulling the new `compose.yaml`,
+and make sure the `N8N_ENCRYPTION_KEY` from `.env` is saved somewhere safe: it
+is not in the dump, and a restore without it brings back workflows but not
+usable credentials.
+
+1. Take a fresh dump and note its path:
+
+   ```bash
+   sudo systemctl start n8n-backup
+   systemctl status n8n-backup --no-pager
+   sudo ls -lt /var/lib/n8n-backup | head
+   ```
+
+2. Merge the Renovate PR and pull the new Compose file:
+
+   ```bash
+   cd /opt/homelab
+   git pull
+   ```
+
+3. Stop n8n and the old Postgres, then discard the old data volume. The
+   verified dump is the recovery source; do **not** use `down -v`, because
+   that would also remove `n8n-data`.
+
+   ```bash
+   cd /opt/homelab/hosts/roadkill/n8n
+   docker compose down
+   docker volume rm n8n-pgdata
+   ```
+
+4. Start only the new Postgres and wait for it to become healthy. Starting
+   only `postgres` keeps n8n from connecting while the database is empty:
+
+   ```bash
+   docker compose pull postgres
+   docker compose up -d postgres
+   docker compose ps
+   ```
+
+5. Restore the dump into the fresh `n8n` database. `ON_ERROR_STOP=1` makes
+   `psql` fail instead of silently continuing past a bad statement:
+
+   ```bash
+   gunzip -c /var/lib/n8n-backup/n8n-<timestamp>.sql.gz \
+     | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U n8n -d n8n
+   ```
+
+6. Start n8n and verify the upgrade:
+
+   ```bash
+   docker compose up -d n8n
+   docker compose ps
+   docker compose logs --tail=100 n8n
+   ```
+
+   Open `https://n8n.roadkill.lan`, confirm existing workflows and credentials
+   are present, and run a manual `sudo systemctl start n8n-backup` on the new
+   major version.
+
+If verification fails, keep the dump and encryption key, stop and remove the
+new containers and `n8n-pgdata` volume, restore the previous Postgres image
+tag in `compose.yaml`, and restore the same dump into a fresh volume for that
+major version.
+
 ## Connecting to barkeep Postgres
 
 n8n joins the external `barkeep_data` network (created once on the host by the
@@ -110,6 +183,6 @@ fresh database with:
 cd /opt/homelab/hosts/roadkill/n8n
 docker compose stop n8n
 gunzip -c /var/lib/n8n-backup/n8n-<timestamp>.sql.gz \
-  | docker compose exec -T postgres psql -U n8n -d n8n
+  | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U n8n -d n8n
 docker compose start n8n
 ```
