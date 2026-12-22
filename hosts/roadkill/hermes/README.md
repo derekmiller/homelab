@@ -40,6 +40,7 @@ and pick a model from Open WebUI:
 
 ```bash
 docker compose exec hermes hermes model
+# choose Open WebUI, then a model
 # or: docker compose exec hermes hermes config set model.default <model-name>
 docker compose restart hermes
 ```
@@ -73,13 +74,26 @@ model:
   provider: custom
   base_url: https://openwebui.roadkill.lan/api
   key_env: OPENWEBUI_API_KEY
+
+custom_providers:
+  - name: Open WebUI
+    base_url: https://openwebui.roadkill.lan/api
+    key_env: OPENWEBUI_API_KEY
 ```
 
 Open WebUI's OpenAI-compatible endpoint is `/api/chat/completions`, which is
 why the base URL ends at `/api`. `OPENWEBUI_API_KEY` comes from the gitignored
-`.env`; the model name is chosen with `hermes model` or the Webapp. Because
-Open WebUI in turn forwards to Ollama on the PC (`pc.lan:11434`), chat stops if
-the PC is off or asleep.
+`.env`; the model name is chosen with `hermes model` or the Webapp.
+
+The `custom_providers` entry is what makes Open WebUI appear in `hermes model`
+and lets it probe `/api/models` for the model list. An anonymous
+`model.provider: custom` route works for inference but is not listed by the
+picker. Volumes seeded before that entry existed keep their old config, so add
+the block to `/opt/data/config.yaml` in the volume (or choose **Custom endpoint
+(enter URL manually)** once in `hermes model`) and restart.
+
+Because Open WebUI in turn forwards to Ollama on the PC (`pc.lan:11434`), chat
+stops if the PC is off or asleep.
 
 ## Upgrading
 
