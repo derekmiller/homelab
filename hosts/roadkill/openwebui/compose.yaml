@@ -15,7 +15,7 @@ services:
     # Pinned to the version already running on the PC, because the database has
     # been migrated forward to it. `main` is an unattended schema migration on a
     # host nobody watches, and a downgrade against a migrated database is worse.
-    image: ghcr.io/open-webui/open-webui:v0.13.5
+    image: ghcr.io/open-webui/open-webui:v0.14.3
     restart: unless-stopped
     environment:
       # Auth was off on the PC. It is on here: the first account created at the
