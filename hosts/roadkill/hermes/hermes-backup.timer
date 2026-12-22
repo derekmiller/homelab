@@ -1,0 +1,16 @@
+[Unit]
+Description=Daily Hermes Agent data backup
+Documentation=file:/opt/homelab/hosts/roadkill/hermes/README.md
+
+[Timer]
+# 03:55, after the barkeep database dump at 03:30, the Open WebUI snapshot at
+# 03:45, and the n8n database dump at 03:50.
+OnCalendar=*-*-* 03:55:00
+RandomizedDelaySec=15min
+# A host that was off at 03:55 still gets a snapshot on next boot. It is a
+# snapshot, not a delta, so running late is fine.
+Persistent=true
+Unit=hermes-backup.service
+
+[Install]
+WantedBy=timers.target

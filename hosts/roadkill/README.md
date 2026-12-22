@@ -14,6 +14,7 @@ here.
 | `tinfoil`       | `compose.tinfoil.yaml` | 127.0.0.1:3301 only            |
 | `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
 | `n8n`           | `n8n/compose.yaml` | `n8n:5678` over `edge`        |
+| `hermes`        | `hermes/compose.yaml` | `hermes:9120` over `edge`  |
 
 ## Names and TLS
 
@@ -25,6 +26,7 @@ resolve and browsers still warn.
 Current sites:
 
 - `barkeep.roadkill.lan` → `metabase:3000`, from the barkeep pipeline.
+- `hermes.roadkill.lan` → `hermes:9120`, the stack in `hermes/`.
 - `n8n.roadkill.lan` → `n8n:5678`, the stack in `n8n/`.
 - `openwebui.roadkill.lan` → `openwebui:8080`, the stack in `openwebui/`.
 - `roadkill.lan` → redirect to `barkeep.roadkill.lan`.
@@ -149,6 +151,14 @@ https://barkeep.roadkill.lan/api/metabase-mcp
 
 That is why the name has to work from inside a container (`edge` alias and the
 CA bundle, both above) rather than in the browser alone.
+
+## Hermes Agent
+
+`hermes/` is the Nous Research Hermes Agent, a self-hosted personal AI agent.
+It has its own README with first-start, model-provider, upgrade, and restore
+steps: [`hermes/README.md`](hermes/README.md). It publishes no port; Caddy
+reaches it as `hermes:9120` over `edge`. Its `.env` (gitignored) holds the
+Webapp login, session secret, and the Open WebUI API key.
 
 ## n8n
 

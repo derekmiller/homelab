@@ -57,6 +57,11 @@
       "description": "Postgres holds n8n's workflows and credentials; a major upgrade changes the data directory. Keep it with n8n's manual upgrades.",
       "matchPackageNames": ["postgres"],
       "labels": ["needs-backup", "manual-upgrade"]
+    },
+    {
+      "description": "Hermes Agent stores sessions in SQLite and may migrate its state on start. Back up first, per hosts/roadkill/hermes/README.md.",
+      "matchPackageNames": ["nousresearch/hermes-agent"],
+      "labels": ["needs-backup", "manual-upgrade"]
     }
   ]
 }

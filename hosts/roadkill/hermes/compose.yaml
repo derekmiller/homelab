@@ -1,0 +1,80 @@
+# Hermes Agent: a self-hosted personal AI agent, reachable through the proxy.
+#
+#   cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
+#   cd /opt/homelab/hosts/roadkill/hermes
+#   cp .env.example .env    # fill in the login, session secret, and Open WebUI key
+#   docker compose up -d
+#
+# Reachable only through the proxy: Caddy resolves `hermes:9120` over the
+# shared `edge` network, and this file publishes no port at all.
+name: hermes
+
+services:
+  # One-shot: copy config.yaml into the data volume the first time only. Later
+  # changes made through the Webapp or `hermes config set` live in the volume
+  # and are not overwritten by the tracked seed.
+  config-init:
+    image: nousresearch/hermes-agent:v1.0.7
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ ! -f /opt/data/config.yaml ]; then
+          cp /seed/config.yaml /opt/data/config.yaml
+          echo "seeded /opt/data/config.yaml"
+        fi
+        chown -R 10000:10000 /opt/data
+    volumes:
+      - hermes-data:/opt/data
+      - ./config.yaml:/seed/config.yaml:ro
+    restart: "no"
+
+  hermes:
+    # Pinned to an exact stable release, never `latest`: the agent stores
+    # sessions in SQLite and upgrades can migrate its state, so an upgrade is
+    # deliberate and backed up first.
+    image: nousresearch/hermes-agent:v1.0.7
+    restart: unless-stopped
+    depends_on:
+      config-init:
+        condition: service_completed_successfully
+    command: ["gateway", "run"]
+    environment:
+      # Login for the browser Webapp. These activate Hermes's built-in
+      # username/password sign-in provider; losing either the password or the
+      # secret is not a lockout risk (change them in .env and recreate), but a
+      # missing secret means every restart logs the browser out.
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:-}
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:-}
+      HERMES_DASHBOARD_BASIC_AUTH_SECRET: ${HERMES_DASHBOARD_BASIC_AUTH_SECRET:-}
+      # Open WebUI's OpenAI-compatible API. config.yaml points model.base_url
+      # at https://openwebui.roadkill.lan/api and reads the key from here.
+      OPENWEBUI_API_KEY: ${OPENWEBUI_API_KEY:-}
+      # Trust Caddy's internal CA for outbound HTTPS, so the agent can call
+      # `https://openwebui.roadkill.lan` (and other `https://*.roadkill.lan`
+      # services). These append to or configure the trust store; they do not
+      # replace the public roots.
+      SSL_CERT_FILE: /etc/ssl/homelab/bundle.pem
+      REQUESTS_CA_BUNDLE: /etc/ssl/homelab/bundle.pem
+      CURL_CA_BUNDLE: /etc/ssl/homelab/bundle.pem
+      NODE_EXTRA_CA_CERTS: /etc/ssl/homelab/bundle.pem
+    volumes:
+      - hermes-data:/opt/data
+      # Generated, not committed — `../pki/make-bundle.sh` must run before the
+      # first `up -d`. Docker creates a *directory* at a missing bind source,
+      # so a forgotten step shows up as a file that is not a file.
+      - ../pki/bundle.pem:/etc/ssl/homelab/bundle.pem:ro
+    networks:
+      - default
+      - edge
+
+volumes:
+  hermes-data:
+    # Declared, not external: Compose creates it if absent, but never renames
+    # it. A project rename would otherwise orphan sessions and memory into a
+    # new empty volume that looks like data loss.
+    name: hermes-data
+
+networks:
+  edge:
+    external: true
+    name: edge

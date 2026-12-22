@@ -37,6 +37,7 @@ services:
         # that is missing here silently keeps the broken path.
         aliases:
           - barkeep.roadkill.lan
+          - hermes.roadkill.lan
           - n8n.roadkill.lan
           - openwebui.roadkill.lan
           - roadkill.lan
