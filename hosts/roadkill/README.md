@@ -184,9 +184,17 @@ upstream is `http://pc.lan:11434`, set in `openwebui/compose.yaml`.
 ```bash
 cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
 cd /opt/homelab/hosts/roadkill/openwebui
+cp .env.example .env
+# Edit .env: generate WEBUI_SECRET_KEY with `openssl rand -hex 32`.
+chmod 600 .env
 docker compose up -d
 docker compose ps
 ```
+
+`.env` is gitignored and must never be committed. Keep a copy of
+`WEBUI_SECRET_KEY` somewhere safe and off this host: it is not in the volume
+backup, so a restore without it brings back chats but forces everyone to log in
+again and reconnect OAuth tool servers.
 
 It publishes no port. Caddy reaches it as `openwebui:8080` over `edge`.
 
@@ -239,6 +247,23 @@ docker compose up -d
 Do not fix this with `ENABLE_PERSISTENT_CONFIG=false`: it makes environment
 variables authoritative for that run, but also stops admin UI changes from
 persisting, so it is a diagnostic override rather than a setting.
+
+`WEBUI_SECRET_KEY` is what signs sessions and encrypts stored OAuth client info
+and tokens. If the container is recreated without it set, the entrypoint
+generates a new `/app/backend/.webui_secret_key` in the container layer (not in
+the `open-webui` volume), so the key changes each time. Setting it from `.env`
+pins it. If the logs report
+
+```text
+Failed to lazily add OAuth client mcp:metabase from config: InvalidToken.
+Stored OAuth client data is invalid; reconnect this tool server.
+Is WEBUI_SECRET_KEY set and unchanged?
+```
+
+the stored OAuth client was encrypted with a different key and cannot be
+recovered. Pin the current key in `.env` (or generate a new one), recreate the
+stack, and reconnect the tool server in Open WebUI so its client info is
+re-encrypted under the pinned key.
 
 ### Upgrading
 
