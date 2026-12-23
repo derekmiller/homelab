@@ -202,13 +202,43 @@ handshake fails with `unable to get local issuer certificate`. Docker creates a
 **directory** at a missing bind source, so if the connector reports a TLS error
 the first thing to check is that the bundle was generated.
 
-The `WEBUI_AUTH` value here is `"False"`, left over from the migration off the
-PC — so auth is **off**. Turn it on: the first account created at the sign-in
-page becomes the admin, and the Metabase MCP connector stores its OAuth token
-per Open WebUI user, so a real one is not optional. Chats made while auth was
-off belong to the built-in anonymous user, so they may not appear under that
-account — the rows are still in `webui.db`, and reassigning them is a deliberate
-SQL change against a verified backup, not a default.
+`WEBUI_AUTH` is `"True"` and password login is enabled with
+`ENABLE_LOGIN_FORM` and `ENABLE_PASSWORD_AUTH`. The first account created at the
+sign-in page becomes the admin, and the Metabase MCP connector stores its OAuth
+token per Open WebUI user, so a real one is not optional. Chats made while auth
+was off belong to the built-in anonymous user, so they may not appear under
+that account — the rows are still in `webui.db`, and reassigning them is a
+deliberate SQL change against a verified backup, not a default.
+
+With persistent config enabled (the default), Open WebUI saves admin toggles
+in `ui.*` keys in the `config` table of `webui.db`, and an existing row wins
+over the matching `ENABLE_*` environment variable. In particular, changing
+`ENABLE_LOGIN_FORM` here does not override a stored `ui.enable_login_form` row.
+If a saved toggle locks you out (for example the login form was turned off
+around the time auth was enabled), correct the row with the container stopped,
+after a backup:
+
+```bash
+sudo systemctl start openwebui-backup
+cd /opt/homelab/hosts/roadkill/openwebui
+docker compose stop openwebui
+docker run --rm -v open-webui:/data --entrypoint python3 \
+  ghcr.io/open-webui/open-webui:v0.14.3 -c '
+import json, sqlite3, time
+con = sqlite3.connect("/data/webui.db")
+con.execute(
+    "INSERT INTO config(key, value, updated_at) VALUES(?, ?, ?) "
+    "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+    ("ui.enable_login_form", json.dumps(True), int(time.time())),
+)
+con.commit()
+'
+docker compose up -d
+```
+
+Do not fix this with `ENABLE_PERSISTENT_CONFIG=false`: it makes environment
+variables authoritative for that run, but also stops admin UI changes from
+persisting, so it is a diagnostic override rather than a setting.
 
 ### Upgrading
 
