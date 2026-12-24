@@ -14,7 +14,7 @@ services:
   # changes made through the Webapp or `hermes config set` live in the volume
   # and are not overwritten by the tracked seed.
   config-init:
-    image: nousresearch/hermes-agent:v1.0.7
+    image: nousresearch/hermes-agent:v1.0.8
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -32,7 +32,7 @@ services:
     # Pinned to an exact stable release, never `latest`: the agent stores
     # sessions in SQLite and upgrades can migrate its state, so an upgrade is
     # deliberate and backed up first.
-    image: nousresearch/hermes-agent:v1.0.7
+    image: nousresearch/hermes-agent:v1.0.8
     restart: unless-stopped
     depends_on:
       config-init:
