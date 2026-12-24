@@ -15,6 +15,7 @@ here.
 | `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
 | `n8n`           | `n8n/compose.yaml` | `n8n:5678` over `edge`        |
 | `hermes`        | `hermes/compose.yaml` | `hermes:9120` over `edge`  |
+| `android-sms-gateway` | `android-sms-gateway/compose.yaml` | `android-sms-gateway:3000` over `edge` |
 
 ## Names and TLS
 
@@ -29,6 +30,8 @@ Current sites:
 - `hermes.roadkill.lan` → `hermes:9120`, the stack in `hermes/`.
 - `n8n.roadkill.lan` → `n8n:5678`, the stack in `n8n/`.
 - `openwebui.roadkill.lan` → `openwebui:8080`, the stack in `openwebui/`.
+- `android-sms-gateway.roadkill.lan` → `android-sms-gateway:3000`, the stack
+  in `android-sms-gateway/`.
 - `roadkill.lan` → redirect to `barkeep.roadkill.lan`.
 
 To add a service: attach its container to the `edge` network (an external
@@ -123,8 +126,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project starts Caddy only. The application stacks in
-`openwebui/`, `n8n/`, and `hermes/` are separate Compose projects; update each
-from its own directory per its README.
+`openwebui/`, `n8n/`, `hermes/`, and `android-sms-gateway/` are separate Compose
+projects; update each from its own directory per its README.
 
 Run `../../scripts/check.sh` first; CI runs the same script on every push.
 
@@ -345,3 +348,14 @@ docker run --rm -v open-webui:/data -v "$archive":/archive.tgz:ro alpine:3.24 \
   tar xzf /archive.tgz -C /data
 docker compose up -d
 ```
+
+## android-sms-gateway
+
+`android-sms-gateway/` is the server half of SMS Gateway for Android: a REST
+API that sends and receives SMS/MMS through the Android app running on a phone
+on this LAN. It has its own README with first-start, SSE-only phone setup,
+upgrade, and restore steps:
+[`android-sms-gateway/README.md`](android-sms-gateway/README.md). It publishes
+no port; Caddy reaches it as `android-sms-gateway:3000` over `edge`. Its `.env`
+(gitignored) holds the private registration token, JWT secret, and database
+passwords.

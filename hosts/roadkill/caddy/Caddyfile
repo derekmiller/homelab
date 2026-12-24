@@ -46,6 +46,15 @@ openwebui.roadkill.lan {
 	reverse_proxy openwebui:8080
 }
 
+# android-sms-gateway. The phone holds an SSE stream open to this service, so
+# Caddy must pass the events through without buffering: reverse_proxy streams
+# text/event-stream immediately. No FCM or api.sms-gate.app upstream relay is
+# used while the phone is configured SSE-only.
+android-sms-gateway.roadkill.lan {
+	tls internal
+	reverse_proxy android-sms-gateway:3000
+}
+
 # The bare host name is the machine, not an app. Send it to the first real
 # service; replace this with a landing page once there are several.
 roadkill.lan {

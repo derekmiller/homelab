@@ -1,0 +1,100 @@
+# android-sms-gateway: the server half of SMS Gateway for Android.
+#
+# The Android app turns a phone into an SMS/MMS modem; this stack gives that
+# phone a private API on the LAN. Devices are set to SSE-only, so the server
+# pushes events over an open Server-Sent Events stream to the phone and never
+# uses FCM or the api.sms-gate.app upstream relay. The phone must be on the LAN
+# or a VPN into it.
+#
+#   cp .env.example .env  # fill in the four secrets, see README
+#   docker compose up -d
+#
+# Reachable only through the proxy: Caddy resolves `android-sms-gateway:3000`
+# over the shared `edge` network, and this file publishes no port at all.
+# Secrets come from an untracked .env next to this file — see README.md.
+name: android-sms-gateway
+
+services:
+  android-sms-gateway:
+    # Pinned: the server migrates its MariaDB schema on start, so a version
+    # bump is a deliberate deploy, not a side effect of `up -d` later.
+    image: ghcr.io/android-sms-gateway/server:v1.54.3
+    restart: unless-stopped
+    environment:
+      # Listen on the container interface: Caddy reaches this over `edge`.
+      HTTP__LISTEN: "0.0.0.0:3000"
+      # Generated API URLs and links must name the proxy, not the container.
+      HTTP__API__HOST: android-sms-gateway.roadkill.lan
+      # Private mode: new devices register with GATEWAY__PRIVATE_TOKEN instead
+      # of open anonymous registration. Existing accounts add devices with
+      # their own credentials.
+      GATEWAY__MODE: private
+      GATEWAY__PRIVATE_TOKEN: ${ANDROID_SMS_GATEWAY_PRIVATE_TOKEN:-}
+      # Signs API bearer tokens; must be at least 32 bytes.
+      JWT__SECRET: ${ANDROID_SMS_GATEWAY_JWT_SECRET:-}
+      DATABASE__HOST: db
+      DATABASE__PORT: "3306"
+      DATABASE__USER: android_sms_gateway
+      DATABASE__PASSWORD: ${ANDROID_SMS_GATEWAY_DB_PASSWORD:-}
+      DATABASE__DATABASE: android_sms_gateway
+      # GATEWAY__UPSTREAM_URL is deliberately not set. The default points at
+      # api.sms-gate.app and is only called for devices with a push token; an
+      # SSE-only phone registers without one, so nothing leaves this network.
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - default
+      - edge
+
+  worker:
+    # Cleanup and message-hashing tasks. The server's entrypoint runs schema
+    # migrations only for the main binary, so the worker waits on the database.
+    image: ghcr.io/android-sms-gateway/server:v1.54.3
+    restart: unless-stopped
+    command: ["/app/app", "worker"]
+    environment:
+      DATABASE__HOST: db
+      DATABASE__PORT: "3306"
+      DATABASE__USER: android_sms_gateway
+      DATABASE__PASSWORD: ${ANDROID_SMS_GATEWAY_DB_PASSWORD:-}
+      DATABASE__DATABASE: android_sms_gateway
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - default
+
+  db:
+    # Pinned to MariaDB's LTS line; 11.8 is the current LTS. The schema is
+    # migrated by the server on start, so a major bump here needs a backup.
+    image: mariadb:11.8.10
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ANDROID_SMS_GATEWAY_DB_ROOT_PASSWORD:-}
+      MARIADB_DATABASE: android_sms_gateway
+      MARIADB_USER: android_sms_gateway
+      MARIADB_PASSWORD: ${ANDROID_SMS_GATEWAY_DB_PASSWORD:-}
+      MARIADB_AUTO_UPGRADE: "1"
+    volumes:
+      - android-sms-gateway-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 10s
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - default
+
+volumes:
+  android-sms-gateway-db:
+    # Declared, not external: Compose creates it if absent, but the explicit
+    # name means a project rename cannot orphan the messages into an empty
+    # volume that looks like data loss.
+    name: android-sms-gateway-db
+
+networks:
+  edge:
+    external: true
+    name: edge
