@@ -183,6 +183,7 @@ upstream is `http://pc.lan:11434`, set in `openwebui/compose.yaml`.
 
 ```bash
 cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
+docker volume create open-webui                          # idempotent; keeps existing data
 cd /opt/homelab/hosts/roadkill/openwebui
 cp .env.example .env
 # Edit .env: generate WEBUI_SECRET_KEY with `openssl rand -hex 32`.
@@ -198,8 +199,10 @@ again and reconnect OAuth tool servers.
 
 It publishes no port. Caddy reaches it as `openwebui:8080` over `edge`.
 
-State lives in the `open-webui` volume, declared with that exact name rather
-than the project-prefixed default, so a project rename cannot orphan it.
+State lives in the `open-webui` volume, created explicitly on the host and
+declared `external: true` with that exact name rather than the project-prefixed
+default. Compose therefore never creates, renames, or deletes it, and a project
+rename cannot orphan it.
 
 `pki/bundle.pem` is mounted read-only and named by `AIOHTTP_CLIENT_SSL_CERT_FILE`,
 with the conventional `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE` pointing at the

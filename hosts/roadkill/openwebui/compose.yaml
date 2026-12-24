@@ -70,9 +70,10 @@ services:
 
 volumes:
   open-webui:
-    # Declared, not external: Compose creates it if absent, but never renames
-    # it. A project rename would otherwise orphan the chats into a new empty
-    # volume that looks like data loss.
+    # Created on the host, not by Compose: it came from the PC migration and is
+    # the restore target in README.md. Marking it external keeps Compose from
+    # warning on every run and means `down -v` cannot delete the chats.
+    external: true
     name: open-webui
 
 networks:
