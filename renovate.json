@@ -49,18 +49,14 @@
       "labels": ["needs-backup", "manual-upgrade"]
     },
     {
-      "description": "n8n migrates its Postgres schema on start. Back up and read the release notes before merging, per hosts/roadkill/n8n/README.md.",
-      "matchPackageNames": ["n8nio/n8n"],
-      "labels": ["needs-backup", "manual-upgrade"]
-    },
-    {
-      "description": "Postgres holds n8n's workflows and credentials; a major upgrade changes the data directory. Keep it with n8n's manual upgrades.",
-      "matchPackageNames": ["postgres"],
-      "labels": ["needs-backup", "manual-upgrade"]
-    },
-    {
       "description": "Hermes Agent stores sessions in SQLite and may migrate its state on start. Back up first, per hosts/roadkill/hermes/README.md.",
       "matchPackageNames": ["nousresearch/hermes-agent"],
+      "labels": ["needs-backup", "manual-upgrade"]
+    },
+    {
+      "description": "android-sms-gateway migrates its MariaDB schema on start, and a MariaDB major bump can migrate the datastore itself. Back up first, per hosts/roadkill/android-sms-gateway/README.md.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/android-sms-gateway/server", "mariadb"],
       "labels": ["needs-backup", "manual-upgrade"]
     }
   ]

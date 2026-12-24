@@ -1,0 +1,16 @@
+[Unit]
+Description=Daily android-sms-gateway database backup
+Documentation=file:/opt/homelab/hosts/roadkill/android-sms-gateway/README.md
+
+[Timer]
+# 04:00, after the Open WebUI snapshot at 03:45. The dump is online, so it does
+# not stop anything, but it runs while nobody is sending messages.
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=15min
+# A host that was off at 04:00 still gets a snapshot on next boot. It is a
+# snapshot, not a delta, so running late is fine.
+Persistent=true
+Unit=android-sms-gateway-backup.service
+
+[Install]
+WantedBy=timers.target

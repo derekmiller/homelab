@@ -39,6 +39,12 @@ hosts/
       backup.sh
       hermes-backup.service
       hermes-backup.timer
+    android-sms-gateway/ # SMS API backed by a phone on the LAN/VPN
+      compose.yaml
+      .env.example     # copy to .env and fill in the secrets
+      backup.sh
+      android-sms-gateway-backup.service
+      android-sms-gateway-backup.timer
 scripts/
   check.sh             # validate every Caddyfile and Compose file, start nothing
 ```
@@ -78,9 +84,9 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project is Caddy; the `tinfoil` stack uses its own
-`compose.tinfoil.yaml`. Each app stack (`openwebui/`, `n8n/`, `hermes/`) is a
-separate Compose project and is updated from its own directory after the pull,
-as documented in its README.
+`compose.tinfoil.yaml`. Each app stack (`openwebui/`, `n8n/`, `hermes/`,
+`android-sms-gateway/`) is a separate Compose project and is updated from its
+own directory after the pull, as documented in its README.
 
 ## Moving from an ad-hoc `/opt/edge`
 
@@ -122,8 +128,9 @@ PR against the rules in `renovate.json`; you merge it. Nothing runs on
 third-party app is installed on this repository.
 
 It manages every `image:` tag here: Caddy, the Tinfoil proxy, Open WebUI,
-n8n with its Postgres, and Hermes Agent. Metabase is pinned in the barkeep
-repository, so it is updated from there.
+n8n with its Postgres, Hermes Agent, and the android-sms-gateway server and
+MariaDB images. Metabase is pinned in the barkeep repository, so it is updated
+from there.
 
 **GitHub Action versions are not managed.** Bumping one means editing
 `.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`
@@ -148,9 +155,9 @@ without repository activity**. If PRs stop arriving, run
 
 **A merged PR is not a deployment.** Nothing restarts. `hosts/roadkill` still
 needs `git pull && docker compose up -d` for Caddy, and each app stack
-(`openwebui/`, `n8n/`, `hermes/`) needs its own `up -d` from its own directory.
-That is deliberate: `edge_caddy_data` holds the LAN's local CA, so a proxy
-restart is never incidental.
+(`openwebui/`, `n8n/`, `hermes/`, `android-sms-gateway/`) needs its own `up -d`
+from its own directory. That is deliberate: `edge_caddy_data` holds the LAN's
+local CA, so a proxy restart is never incidental.
 
 Release age, priority, and labels:
 
@@ -173,6 +180,10 @@ Release age, priority, and labels:
   [`hosts/roadkill/n8n/README.md`](hosts/roadkill/n8n/README.md#postgresql-major-upgrades).
 - **Hermes Agent** carries `needs-backup` and `manual-upgrade`: it migrates its
   saved state on start. Take a manual backup before merging one.
+- **android-sms-gateway and MariaDB** carry `needs-backup` and `manual-upgrade`:
+  the server migrates its schema on start, and a MariaDB major bump can migrate
+  the datastore itself. Take a manual backup before merging either, per
+  [`hosts/roadkill/android-sms-gateway/README.md`](hosts/roadkill/android-sms-gateway/README.md).
 
 A Caddy bump is the one update with a real safety net: `scripts/check.sh` runs
 `caddy validate` against the image the compose file pins, so CI checks the
