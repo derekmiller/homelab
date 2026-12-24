@@ -68,7 +68,7 @@ services:
   db:
     # Pinned to MariaDB's LTS line; 11.8 is the current LTS. The schema is
     # migrated by the server on start, so a major bump here needs a backup.
-    image: mariadb:11.8.10
+    image: mariadb:13.1.2
     restart: unless-stopped
     environment:
       MARIADB_ROOT_PASSWORD: ${ANDROID_SMS_GATEWAY_DB_ROOT_PASSWORD:-}
