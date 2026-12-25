@@ -111,6 +111,9 @@ docker compose logs --tail=100 android-sms-gateway
 For a MariaDB **major** upgrade, treat it as a dump and restore into a fresh
 `android-sms-gateway-db` volume rather than an in-place bump; the verified
 nightly dump is the recovery source after the old container is stopped.
+`renovate.json` pins MariaDB updates to 11.8.x, and `MARIADB_AUTO_UPGRADE` is
+left unset, so an accidental move to another major line refuses to start
+instead of migrating the volume in place.
 
 ## Backups
 

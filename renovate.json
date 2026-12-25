@@ -54,6 +54,12 @@
       "labels": ["needs-backup", "manual-upgrade"]
     },
     {
+      "description": "Keep MariaDB on its 11.8 LTS line: moving to another major line is a dump/restore into a fresh volume, not a tag bump, per hosts/roadkill/android-sms-gateway/README.md.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mariadb"],
+      "allowedVersions": "/^11\\.8\\.[0-9]+$/"
+    },
+    {
       "description": "android-sms-gateway migrates its MariaDB schema on start, and a MariaDB major bump can migrate the datastore itself. Back up first, per hosts/roadkill/android-sms-gateway/README.md.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/android-sms-gateway/server", "mariadb"],
