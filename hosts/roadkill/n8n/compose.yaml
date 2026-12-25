@@ -44,6 +44,8 @@ services:
       # `https://*.roadkill.lan` (Metabase, Open WebUI). This appends to Node's
       # built-in public roots instead of replacing them.
       NODE_EXTRA_CA_CERTS: /etc/ssl/homelab/bundle.pem
+      GENERIC_TIMEZONE: America/Phoenix
+      TZ: America/Phoenix
     volumes:
       - n8n-data:/home/node/.n8n
       # Generated, not committed — `../pki/make-bundle.sh` must run before the
