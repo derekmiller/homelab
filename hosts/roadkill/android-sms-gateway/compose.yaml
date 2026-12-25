@@ -66,8 +66,9 @@ services:
       - default
 
   db:
-    # Pinned to MariaDB's LTS line; 11.8 is the current LTS. The schema is
-    # migrated by the server on start, so a major bump here needs a backup.
+    # Pinned to MariaDB's 11.8 LTS line; renovate.json keeps updates on it.
+    # The schema is migrated by the server on start, but a MariaDB major bump
+    # is a dump/restore into a fresh volume, so it must not ride a tag bump.
     image: mariadb:11.8.10
     restart: unless-stopped
     environment:
@@ -75,7 +76,9 @@ services:
       MARIADB_DATABASE: android_sms_gateway
       MARIADB_USER: android_sms_gateway
       MARIADB_PASSWORD: ${ANDROID_SMS_GATEWAY_DB_PASSWORD:-}
-      MARIADB_AUTO_UPGRADE: "1"
+      # MARIADB_AUTO_UPGRADE is deliberately unset: it would migrate the data
+      # volume in place if the image ever jumped major lines, which README's
+      # dump-and-restore procedure forbids. A mismatch should fail to start.
     volumes:
       - android-sms-gateway-db:/var/lib/mysql
     healthcheck:
