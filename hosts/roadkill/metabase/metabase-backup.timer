@@ -1,0 +1,18 @@
+[Unit]
+Description=Daily Metabase application database backup
+Documentation=file:/opt/homelab/hosts/roadkill/metabase/README.md
+
+[Timer]
+# 04:05, after the barkeep database dump at 03:30, the Open WebUI snapshot at
+# 03:45, and the n8n, Hermes, and android-sms-gateway dumps at 03:50-04:00.
+# Nothing is stopped, so the minute matters less; it just keeps the nightly
+# backups from overlapping.
+OnCalendar=*-*-* 04:05:00
+RandomizedDelaySec=15min
+# A host that was off at 04:05 still gets a dump on next boot. It is a
+# snapshot, not a delta, so running late is fine.
+Persistent=true
+Unit=metabase-backup.service
+
+[Install]
+WantedBy=timers.target
