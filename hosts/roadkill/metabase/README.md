@@ -45,18 +45,30 @@ Metabase first so the dump is consistent and the two containers do not both
 claim the `metabase` name on `edge`.
 
 1. Back up barkeep, then dump the old application database from barkeep's
-   Postgres. `--no-owner --no-privileges` lets the restore run as the new
-   `metabase` role without a `barkeep` role in the new cluster:
+   Postgres. Write the dump to your home directory, not
+   `/var/lib/barkeep-backup`: that directory is root-only, so a normal shell
+   redirection (`>`) fails with `Permission denied`. `--no-owner
+   --no-privileges` lets the restore run as the new `metabase` role without a
+   `barkeep` role in the new cluster. The dump contains users, dashboards,
+   settings, and data-source definitions, so keep it mode `0600`:
 
    ```bash
    cd /opt/barkeep
+   umask 077
    sudo systemctl start barkeep-backup
    ./scripts/compose.sh stop metabase
+
+   dump="$HOME/metabase-app-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+   set -o pipefail
    ./scripts/compose.sh exec -T db \
      pg_dump -U barkeep --no-owner --no-privileges -d metabase \
-     | gzip > "/var/lib/barkeep-backup/metabase-app-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
-   gzip -t /var/lib/barkeep-backup/metabase-app-*.sql.gz
+     | gzip > "$dump"
+   ls -lh "$dump"
+   gzip -t "$dump"
+   gzip -dc "$dump" | grep -F -- '-- PostgreSQL database dump complete' >/dev/null
    ```
+
+   The completion-marker check must succeed before restoring.
 
 2. Create this stack's `.env` and start only Postgres:
 
@@ -69,13 +81,12 @@ claim the `metabase` name on `edge`.
    docker compose ps
    ```
 
-3. Restore the dump into the fresh `metabase` database, then start Metabase:
+3. Restore the dump into the fresh `metabase` database, then start Metabase.
+   Use the same `dump` path from step 1:
 
    ```bash
-   dump="$(sudo find /var/lib/barkeep-backup -maxdepth 1 \
-     -name 'metabase-app-*.sql.gz' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
    echo "$dump"
-   sudo gunzip -c "$dump" \
+   gunzip -c "$dump" \
      | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metabase -d metabase
    docker compose up -d metabase
    docker compose logs -f metabase
@@ -86,7 +97,8 @@ claim the `metabase` name on `edge`.
 
 If the old Metabase container was the last reference to the `metabase` database
 inside barkeep, drop it from barkeep's Postgres after verifying the new stack
-(`DROP DATABASE metabase;`). Keep the pre-cutover dump until you are satisfied.
+(`DROP DATABASE metabase;`). Keep the pre-cutover dump until you are satisfied,
+then remove it (`rm "$dump"`).
 
 ## Connecting to barkeep Postgres
 
