@@ -144,27 +144,10 @@ next start generates a new one and every browser shows
 `metabase/` is the BI front-end for barkeep's Postgres. It has its own
 application-database Postgres container and backup timer; it reads the analytics
 views from barkeep's Postgres over `barkeep_data` as `metabase_reader`. First
-start, migrating the application database, backups, and upgrades are in
-[`metabase/README.md`](metabase/README.md). It publishes no port; Caddy reaches
-it as `metabase:3000` over `edge`, and its public name is
+start, migrating the application database, Metabase AI and MCP, backups, and
+upgrades are in [`metabase/README.md`](metabase/README.md). It publishes no port;
+Caddy reaches it as `metabase:3000` over `edge`, and its public name is
 `https://metabase.roadkill.lan`.
-
-Metabase reaches the Tinfoil proxy at `http://tinfoil:3301/v1` because both join
-`edge`; because the address is private, the `metabase` stack's `.env` sets
-`MB_LLM_ALLOWED_NETWORKS=allow-private`.
-
-Metabase also ships an MCP server at `/api/metabase-mcp`, which is how Open WebUI
-queries the analytics views from a chat. It authenticates with OAuth 2.1 only —
-no API key — and builds its discovery URLs from the request's own origin, so the
-client must use the public name, not `metabase:3000`:
-
-```
-https://metabase.roadkill.lan/api/metabase-mcp
-```
-
-That is why the name has to work from inside a container (`edge` alias, above)
-rather than in the browser alone. If the public name changes, update the Open
-WebUI connector URL and reconnect its OAuth flow.
 
 ## Hermes Agent
 

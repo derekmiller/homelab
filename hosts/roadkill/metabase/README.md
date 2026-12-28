@@ -31,10 +31,8 @@ docker compose logs -f metabase
 Wait for `Metabase Initialization COMPLETE`. `.env` is gitignored and must never
 be committed. On a fresh volume, create the admin account at the sign-in page.
 
-The Pi-hole local DNS record is `metabase.roadkill.lan -> 192.168.0.231`.
-Caddy's site block and the matching `aliases:` entry in
-`hosts/roadkill/compose.yaml` make the public name work from inside other
-containers too.
+The Pi-hole record and Caddy route for `metabase.roadkill.lan` are part of the
+host stack; see [`../README.md`](../README.md).
 
 ## Migrating the application database from barkeep
 
@@ -70,13 +68,11 @@ claim the `metabase` name on `edge`.
 
    The completion-marker check must succeed before restoring.
 
-2. Create this stack's `.env` and start only Postgres:
+2. Create this stack's `.env` exactly as in [First start](#first-start), but
+   start only Postgres so the dump can be restored before Metabase runs:
 
    ```bash
    cd /opt/homelab/hosts/roadkill/metabase
-   cp .env.example .env
-   # fill in POSTGRES_PASSWORD, then:
-   chmod 600 .env
    docker compose up -d postgres
    docker compose ps
    ```

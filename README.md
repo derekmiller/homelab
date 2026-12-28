@@ -90,9 +90,9 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project is Caddy; the `tinfoil` stack uses its own
-`compose.tinfoil.yaml`. Each app stack (`openwebui/`, `n8n/`, `hermes/`,
-`android-sms-gateway/`) is a separate Compose project and is updated from its
-own directory after the pull, as documented in its README.
+`compose.tinfoil.yaml`. Each app stack (`metabase/`, `openwebui/`, `n8n/`,
+`hermes/`, `android-sms-gateway/`) is a separate Compose project and is updated
+from its own directory after the pull, as documented in its README.
 
 ## Moving from an ad-hoc `/opt/edge`
 
@@ -183,6 +183,11 @@ Release age, priority, and labels:
   Postgres **major** bump cannot reuse the old data directory, so follow the
   fresh-volume dump-and-restore procedure in
   [`hosts/roadkill/n8n/README.md`](hosts/roadkill/n8n/README.md#postgresql-major-upgrades).
+- **Metabase and its Postgres** carry `needs-backup` and `manual-upgrade`:
+  Metabase migrates its application database in place on first start, and its
+  Postgres has the same fresh-volume major-upgrade requirement. Take a manual
+  backup before merging either; the procedure is in
+  [`hosts/roadkill/metabase/README.md`](hosts/roadkill/metabase/README.md#postgresql-major-upgrades).
 - **Hermes Agent** carries `needs-backup` and `manual-upgrade`: it migrates its
   saved state on start. Take a manual backup before merging one.
 - **android-sms-gateway and MariaDB** carry `needs-backup` and `manual-upgrade`:
