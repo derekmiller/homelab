@@ -12,10 +12,7 @@ State has two halves:
 - barkeep's Postgres — the actual analytics data, read over the external
   `barkeep_data` network as the analytics-scoped `metabase_reader` role.
 
-## First start
-
-The `edge` and `barkeep_data` networks must already exist (Caddy's stack creates
-`edge`; the barkeep deployment creates `barkeep_data`).
+## Configure
 
 ```bash
 cd /opt/homelab/hosts/roadkill/metabase
@@ -23,18 +20,31 @@ cp .env.example .env
 # Edit .env: generate POSTGRES_PASSWORD with `openssl rand -hex 32`.
 # Set MB_LLM_ALLOWED_NETWORKS=allow-private only if using Metabase AI.
 chmod 600 .env
+```
+
+`.env` is gitignored and must never be committed. This password belongs to the
+application-database role `metabase`; it is not the `metabase_reader` password
+used to query barkeep.
+
+## First start
+
+The `edge` and `barkeep_data` networks must already exist (Caddy's stack creates
+`edge`; the barkeep deployment creates `barkeep_data`). Complete
+[Configure](#configure) first, then start the stack:
+
+```bash
 docker compose up -d
 docker compose ps
 docker compose logs -f metabase
 ```
 
-Wait for `Metabase Initialization COMPLETE`. `.env` is gitignored and must never
-be committed. On a fresh volume, create the admin account at the sign-in page.
+Wait for `Metabase Initialization COMPLETE`. On a fresh volume, create the admin
+account at the sign-in page.
 
-The Pi-hole local DNS record is `metabase.roadkill.lan -> 192.168.0.231`.
-Caddy's site block and the matching `aliases:` entry in
-`hosts/roadkill/compose.yaml` make the public name work from inside other
-containers too.
+Install the backup units before relying on this stack — see
+[Backups](#backups). The Pi-hole record and Caddy route for
+`metabase.roadkill.lan` are part of the host stack; see
+[`../README.md`](../README.md).
 
 ## Migrating the application database from barkeep
 
@@ -70,13 +80,11 @@ claim the `metabase` name on `edge`.
 
    The completion-marker check must succeed before restoring.
 
-2. Create this stack's `.env` and start only Postgres:
+2. Create this stack's `.env` as described in [Configure](#configure), then
+   start only Postgres so the dump can be restored before Metabase runs:
 
    ```bash
    cd /opt/homelab/hosts/roadkill/metabase
-   cp .env.example .env
-   # fill in POSTGRES_PASSWORD, then:
-   chmod 600 .env
    docker compose up -d postgres
    docker compose ps
    ```
@@ -92,7 +100,23 @@ claim the `metabase` name on `edge`.
    docker compose logs -f metabase
    ```
 
-4. Verify `https://metabase.roadkill.lan`: existing users, dashboards, and data
+4. Point DNS at the new name and deploy the Caddy changes from this repository.
+   Add `metabase.roadkill.lan -> 192.168.0.231` to Pi-hole's *Local DNS Records*,
+   then apply the new Caddy network alias and site block:
+
+   ```bash
+   cd /opt/homelab && git pull
+   cd hosts/roadkill
+   docker compose up -d
+   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+   ```
+
+   `docker compose up -d` is needed for the `aliases:` change in
+   `compose.yaml`, and `caddy reload` is needed because the bind-mounted
+   Caddyfile is not watched. Remove the old `barkeep.roadkill.lan` Pi-hole
+   record once nothing still uses it.
+
+5. Verify `https://metabase.roadkill.lan`: existing users, dashboards, and data
    sources are present, and the barkeep database still reports `analytics` only.
 
 If the old Metabase container was the last reference to the `metabase` database
@@ -178,9 +202,10 @@ docker compose exec metabase curl -fsS http://localhost:3000/api/session/propert
   | grep -o '"tag":"v[^"]*"'
 ```
 
-The version it prints must be older than or equal to the new pin. Wait for
-`Metabase Initialization COMPLETE`; interrupting a migration is how a
-half-migrated application database happens.
+The version it prints must match the new pin; if it still reports the old
+release, the container was not recreated. Wait for `Metabase Initialization
+COMPLETE`; interrupting a migration is how a half-migrated application database
+happens.
 
 ### PostgreSQL major upgrades
 
@@ -193,15 +218,8 @@ an in-place image bump.
 Renovate labels the Postgres PR `needs-backup` and `manual-upgrade`. Take the
 dump with the **old** Postgres container before pulling the new `compose.yaml`:
 
-1. Take a fresh dump and capture its path in `$dump`:
-
-   ```bash
-   sudo systemctl start metabase-backup
-   systemctl status metabase-backup --no-pager
-   dump="$(sudo find /var/lib/metabase-backup -maxdepth 1 -name 'metabase-*.sql.gz' \
-     -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
-   echo "$dump"
-   ```
+1. With the **old** Postgres container still running, take a fresh dump and
+   capture its path as `$dump` using [Taking a dump now](#taking-a-dump-now).
 
 2. Merge the Renovate PR and pull the new Compose file:
 
@@ -226,17 +244,11 @@ dump with the **old** Postgres container before pulling the new `compose.yaml`:
    docker compose ps
    ```
 
-5. Restore the dump into the fresh `metabase` database:
+5. Restore `$dump` and start Metabase using the commands in
+   [Restoring a backup](#restoring-a-backup); skip its `stop metabase` line
+   because step 3 already stopped the stack. Then verify:
 
    ```bash
-   sudo gunzip -c "$dump" \
-     | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metabase -d metabase
-   ```
-
-6. Start Metabase and verify:
-
-   ```bash
-   docker compose up -d metabase
    docker compose ps
    docker compose logs --tail=100 metabase
    ```
@@ -262,19 +274,40 @@ systemctl list-timers metabase-backup.timer
 sudo systemctl start metabase-backup     # once, now
 ```
 
-Dumps land in `/var/lib/metabase-backup`, root-owned and mode 0700. Restore into
-a fresh database with:
+Dumps land in `/var/lib/metabase-backup`, root-owned and mode 0700.
+
+### Taking a dump now
+
+Run the backup service immediately and capture the newest archive's path in
+`$dump`:
+
+```bash
+sudo systemctl start metabase-backup
+systemctl status metabase-backup --no-pager
+dump="$(sudo find /var/lib/metabase-backup -maxdepth 1 -name 'metabase-*.sql.gz' \
+  -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+echo "$dump"
+```
+
+### Restoring a backup
+
+Stop Metabase, replace its application database with `$dump`, and start it
+again. Recreating the database makes this safe even when the existing one still
+has tables; `WITH (FORCE)` drops any leftover connections.
 
 ```bash
 cd /opt/homelab/hosts/roadkill/metabase
 docker compose stop metabase
-dump="$(sudo find /var/lib/metabase-backup -maxdepth 1 -name 'metabase-*.sql.gz' \
-  -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
-echo "$dump"
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metabase -d postgres \
+  -c 'DROP DATABASE IF EXISTS metabase WITH (FORCE)' \
+  -c 'CREATE DATABASE metabase OWNER metabase'
 sudo gunzip -c "$dump" \
   | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metabase -d metabase
 docker compose start metabase
 ```
+
+If you are in a new shell, re-run the path lookup in
+[Taking a dump now](#taking-a-dump-now) before this block.
 
 This backup covers dashboards, users, questions, and data-source definitions.
 The analytics data itself lives in barkeep's Postgres and is covered by
