@@ -1,0 +1,92 @@
+# Metabase: the BI front-end for barkeep's Postgres, with its own application
+# database.
+#
+#   cd /opt/homelab/hosts/roadkill/metabase
+#   cp .env.example .env    # then fill in the secrets, see README
+#   docker compose up -d
+#
+# Reachable only through the proxy: Caddy resolves `metabase:3000` over the
+# shared `edge` network, and this file publishes no port at all. Metabase reads
+# the analytics views from barkeep's Postgres over `barkeep_data` as the
+# analytics-scoped `metabase_reader` role.
+name: metabase
+
+services:
+  metabase:
+    # Pinned: a new Metabase migrates its application database in place on first
+    # start, and there is no downgrade short of restoring a backup. `latest`
+    # would make that happen on whichever day a host happened to pull. Upgrade
+    # deliberately, after a backup — see README.md.
+    image: metabase/metabase:v0.66.2.3
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_DBNAME: metabase
+      MB_DB_PORT: "5432"
+      MB_DB_USER: metabase
+      # From the gitignored `.env` next to this file; same value as the
+      # postgres service uses.
+      MB_DB_PASS: ${POSTGRES_PASSWORD:-}
+      MB_DB_HOST: postgres
+      # Links, redirects, and MCP discovery URLs Metabase generates must name
+      # the proxy, not localhost:3000, or they point at a port nothing
+      # publishes.
+      MB_SITE_URL: https://metabase.roadkill.lan
+      # Metabase's AI features refuse private-network endpoints unless this is
+      # set. `allow-private` permits the LAN and still blocks loopback, which is
+      # the narrowest value that lets it reach the Tinfoil proxy on `edge`. Unset
+      # keeps Metabase's default: no private networks at all.
+      MB_LLM_ALLOWED_NETWORKS: ${MB_LLM_ALLOWED_NETWORKS:-}
+    networks:
+      - default
+      - edge
+      # Narrow network shared with barkeep's Postgres, created once on the host
+      # (`docker network create barkeep_data`). Keeps the database off `edge`,
+      # where every proxied service could reach it. In Metabase the data source
+      # is host `db`, database `barkeep`, user `metabase_reader` (analytics
+      # views only).
+      - barkeep_data
+
+  postgres:
+    # Metabase's application database: users, dashboards, questions, settings,
+    # and data-source definitions. Separate from barkeep's database so Metabase
+    # can be backed up, restored, and upgraded on its own.
+    #
+    # Postgres 18+ official images keep versioned data under
+    # /var/lib/postgresql, not /var/lib/postgresql/data. A major-version bump
+    # needs a dump and a fresh volume; see README.md#postgresql-major-upgrades.
+    image: postgres:19.0-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: metabase
+      POSTGRES_USER: metabase
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - metabase-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U metabase -d metabase"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - default
+
+volumes:
+  metabase-pgdata:
+    # Declared, not external: Compose creates it if absent, but never renames
+    # it. A project rename would otherwise orphan the data into a new empty
+    # volume that looks like data loss.
+    name: metabase-pgdata
+
+networks:
+  edge:
+    external: true
+    name: edge
+  barkeep_data:
+    # Defined on the roadkill host by the barkeep deployment; external so it
+    # survives either project's `docker compose down`.
+    external: true
+    name: barkeep_data

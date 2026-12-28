@@ -54,7 +54,12 @@
       "labels": ["needs-backup", "manual-upgrade"]
     },
     {
-      "description": "Postgres holds n8n's workflows and credentials; a major upgrade changes the data directory. Keep it with n8n's manual upgrades.",
+      "description": "Metabase migrates its application database in place on first start and cannot be downgraded. Back up first, per hosts/roadkill/metabase/README.md.",
+      "matchPackageNames": ["metabase/metabase"],
+      "labels": ["needs-backup", "manual-upgrade"]
+    },
+    {
+      "description": "Postgres holds n8n's and Metabase's application data; a major upgrade changes the data directory. Keep it with their manual upgrades.",
       "matchPackageNames": ["postgres"],
       "labels": ["needs-backup", "manual-upgrade"]
     },
