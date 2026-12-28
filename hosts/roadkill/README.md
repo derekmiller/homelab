@@ -2,8 +2,9 @@
 
 The always-on Linux box on the LAN: 192.168.0.231, Ubuntu 26.04. It runs the
 reverse proxy for every service on the LAN, plus the applications in this
-directory. Every application stack lives here as its own Compose project and
-is reached by name over the shared `edge` network.
+directory. Every application stack lives here as its own Compose project; most
+are reached by name over the shared `edge` network, while loopback or
+private-network stacks are noted in the table below.
 
 ## What runs here
 
@@ -15,6 +16,7 @@ is reached by name over the shared `edge` network.
 | `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
 | `n8n`           | `n8n/compose.yaml` | `n8n:5678` over `edge`        |
 | `hermes`        | `hermes/compose.yaml` | `hermes:9120` over `edge`  |
+| `postgres-mcp`  | `postgres-mcp/compose.yaml` | `127.0.0.1:8765`; `barkeep-mcp` |
 | `android-sms-gateway` | `android-sms-gateway/compose.yaml` | `android-sms-gateway:3000` over `edge` |
 
 ## Names and TLS
@@ -125,8 +127,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project starts Caddy only. The application stacks in
-`metabase/`, `openwebui/`, `n8n/`, `hermes/`, and `android-sms-gateway/` are separate Compose
-projects; update each from its own directory per its README.
+`metabase/`, `openwebui/`, `n8n/`, `hermes/`, `postgres-mcp/`, and `android-sms-gateway/` are
+separate Compose projects; update each from its own directory per its README.
 
 Run `../../scripts/check.sh` first; CI runs the same script on every push.
 
@@ -148,6 +150,19 @@ start, migrating the application database, Metabase AI and MCP, backups, and
 upgrades are in [`metabase/README.md`](metabase/README.md). It publishes no port;
 Caddy reaches it as `metabase:3000` over `edge`, and its public name is
 `https://metabase.roadkill.lan`.
+
+## Postgres MCP Pro
+
+`postgres-mcp/` serves barkeep's analytics views at
+`http://postgres-mcp:8000/mcp` for Open WebUI over the private external
+`barkeep-mcp` network, and at `http://127.0.0.1:8765/mcp` for agents on the
+roadkill host. It requires barkeep migration `011_agent_reader.sql` (barkeep PR
+#23) first. Unlike Metabase's MCP, it has no authentication or OAuth:
+it is not on `edge`, has no Caddy site, and the `agent_reader` role in barkeep's
+Postgres is what limits it to the `analytics` schema. It has its own README with
+the security model, first-start, Open WebUI connector setup, verification,
+upgrade, and password-rotation steps:
+[`postgres-mcp/README.md`](postgres-mcp/README.md).
 
 ## Hermes Agent
 
@@ -190,7 +205,10 @@ docker compose ps
 backup, so a restore without it brings back chats but forces everyone to log in
 again and reconnect OAuth tool servers.
 
-It publishes no port. Caddy reaches it as `openwebui:8080` over `edge`.
+It publishes no port. Caddy reaches it as `openwebui:8080` over `edge`. It also
+joins the private `barkeep-mcp` network to reach Postgres MCP Pro without
+exposing that unauthenticated server through Caddy; see
+[Postgres MCP Pro](#postgres-mcp-pro).
 
 State lives in the `open-webui` volume, created explicitly on the host and
 declared `external: true` with that exact name rather than the project-prefixed
