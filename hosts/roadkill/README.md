@@ -162,12 +162,14 @@ CA bundle, both above) rather than in the browser alone.
 
 ## Postgres MCP Pro
 
-`postgres-mcp/` serves barkeep's analytics views to agents running on the
-roadkill host over Streamable HTTP at `http://127.0.0.1:8765/mcp`. Unlike the
-Metabase MCP above, it has no authentication or OAuth: it is loopback only, not
-on `edge`, and the `agent_reader` role in barkeep's Postgres is what limits it
-to the `analytics` schema. It has its own README with the security model,
-first-start, verification, upgrade, and password-rotation steps:
+`postgres-mcp/` serves barkeep's analytics views at
+`http://postgres-mcp:8000/mcp` for Open WebUI over the private external
+`barkeep-mcp` network, and at `http://127.0.0.1:8765/mcp` for agents on the
+roadkill host. Unlike the Metabase MCP above, it has no authentication or OAuth:
+it is not on `edge`, has no Caddy site, and the `agent_reader` role in barkeep's
+Postgres is what limits it to the `analytics` schema. It has its own README with
+the security model, first-start, Open WebUI connector setup, verification,
+upgrade, and password-rotation steps:
 [`postgres-mcp/README.md`](postgres-mcp/README.md).
 
 ## Hermes Agent
@@ -211,7 +213,10 @@ docker compose ps
 backup, so a restore without it brings back chats but forces everyone to log in
 again and reconnect OAuth tool servers.
 
-It publishes no port. Caddy reaches it as `openwebui:8080` over `edge`.
+It publishes no port. Caddy reaches it as `openwebui:8080` over `edge`. It also
+joins the private `barkeep-mcp` network to reach Postgres MCP Pro without
+exposing that unauthenticated server through Caddy; see
+[Postgres MCP Pro](#postgres-mcp-pro).
 
 State lives in the `open-webui` volume, created explicitly on the host and
 declared `external: true` with that exact name rather than the project-prefixed

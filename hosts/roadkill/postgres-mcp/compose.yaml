@@ -29,19 +29,27 @@ services:
       - --access-mode=restricted
       - --transport=streamable-http
       # The server must listen on 0.0.0.0 inside the container for Docker to
-      # forward the published port. The Host-header check still applies; the
-      # default allowlist accepts 127.0.0.1 on any port.
+      # forward the published port and for other containers to reach it. The
+      # Host-header check still applies; the default allowlist accepts
+      # loopback, and this adds the Compose service name used by containers on
+      # the private `barkeep-mcp` network. It is DNS-rebinding protection, not
+      # authentication.
       - --streamable-http-host=0.0.0.0
       - --streamable-http-port=8000
+      - --allowed-hosts=postgres-mcp
     ports:
-      # Host loopback only. Nothing is published to the LAN, and there is no
-      # Caddy site or `edge` attachment.
+      # Host loopback only, for agents running directly on the host and
+      # debugging. Open WebUI reaches the service over `barkeep-mcp`; nothing
+      # is published to the LAN, and there is no Caddy site or `edge` attach.
       - "127.0.0.1:8765:8000"
     networks:
       # Narrow network shared with barkeep's Postgres, created once on the host
       # by the barkeep deployment. Keeps the database off `edge`. Connect as
       # host `db`, database `barkeep`, user `agent_reader` (analytics only).
       - barkeep_data
+      # Private network shared only with the services allowed to call this MCP
+      # server (currently Open WebUI). Created once on the host; see README.md.
+      - barkeep-mcp
 
 networks:
   barkeep_data:
@@ -49,3 +57,9 @@ networks:
     # survives either project's `docker compose down`.
     external: true
     name: barkeep_data
+  barkeep-mcp:
+    # Created on the host (`docker network create barkeep-mcp`), not by
+    # Compose, so multiple stacks can join it without knowing each other's
+    # project names. Keep this separate from `edge`.
+    external: true
+    name: barkeep-mcp

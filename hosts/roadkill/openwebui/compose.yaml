@@ -67,6 +67,10 @@ services:
     networks:
       - default
       - edge
+      # Private network shared with Postgres MCP Pro, so the backend can call
+      # `http://postgres-mcp:8000/mcp` without putting that unauthenticated
+      # server on `edge`. Created once on the host; see ../postgres-mcp/README.md.
+      - barkeep-mcp
 
 volumes:
   open-webui:
@@ -80,3 +84,8 @@ networks:
   edge:
     external: true
     name: edge
+  barkeep-mcp:
+    # Only Postgres MCP Pro and the services allowed to call it (currently Open
+    # WebUI) join this. External so the two Compose projects can share it.
+    external: true
+    name: barkeep-mcp

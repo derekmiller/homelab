@@ -45,7 +45,7 @@ hosts/
       backup.sh
       android-sms-gateway-backup.service
       android-sms-gateway-backup.timer
-    postgres-mcp/      # read-only SQL/EXPLAIN for barkeep analytics, loopback only
+    postgres-mcp/      # read-only SQL/EXPLAIN for barkeep analytics, private network
       compose.yaml
       .env.example     # copy to .env and fill in the password
       README.md

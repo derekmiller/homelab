@@ -1,9 +1,9 @@
 # postgres-mcp
 
-Postgres MCP Pro serves barkeep's analytics views to agents running **on the
-roadkill host** over the Model Context Protocol. It replaces the Metabase MCP
-for clients that need read-only SQL and `EXPLAIN` without OAuth. It publishes
-no LAN port and has no Caddy site.
+Postgres MCP Pro serves barkeep's analytics views over the Model Context
+Protocol to Open WebUI and to agents running **on the roadkill host**. It
+replaces the Metabase MCP for clients that need read-only SQL and `EXPLAIN`
+without OAuth. It publishes no LAN port and has no Caddy site.
 
 ## Security model
 
@@ -15,14 +15,23 @@ Treat the Postgres role as the boundary, not the MCP server:
 - The database login is `agent_reader`, a member of `analytics_reader` (the
   `analytics` schema only, no `core`) and never the `barkeep` owner. Do not
   reuse `metabase_reader` or `n8n_reader`.
-- The port is published on `127.0.0.1:8765` only, and the container is **not**
-  attached to `edge`. Nothing is reachable from the LAN.
-- The container **is** attached to `barkeep_data`, because that is the only
-  network on which barkeep's `db` resolves. Any container on `barkeep_data` can
-  therefore open a TCP connection to port 8000 inside this container.
-  `--allowed-hosts` only checks the `Host` header (DNS-rebinding protection)
-  and can be forged; it is not authentication. Do not add it expecting access
-  control.
+- The container is **not** attached to `edge`, has no Caddy site, and publishes
+  `127.0.0.1:8765` on host loopback only. Nothing is reachable from the LAN.
+- Containerized clients reach it over the private external network
+  `barkeep-mcp`, which currently contains only this service and Open WebUI.
+  The server listens on port 8000 inside the container, and
+  `--allowed-hosts=postgres-mcp` accepts the service-name `Host` header used on
+  that network.
+- The container **must also stay on `barkeep_data`** to reach `db`. Any
+  container on `barkeep_data` or `barkeep-mcp` can therefore resolve
+  `postgres-mcp` and call port 8000. `--allowed-hosts` only checks the `Host`
+  header (DNS-rebinding protection) and can be forged; it is not
+  authentication. The read-only `agent_reader` role is what limits what any
+  caller can do.
+- Every client shares that one role, restricted mode, and tool set. There is no
+  per-client identity, audit, or rate limiting. To give a future client
+  different access, run a second instance with its own role rather than
+  sharing this one.
 - Do not add this stack to `edge`, Caddy, or a LAN port publish.
 
 ## Prerequisites
@@ -36,6 +45,12 @@ Barkeep must already have:
 
 If `agent_reader` does not exist, stop: barkeep needs a migration to create it.
 Do not create or alter roles outside the barkeep migrations.
+
+The host also needs the private network shared with Open WebUI, created once:
+
+```bash
+docker network create barkeep-mcp
+```
 
 ## First start
 
@@ -75,7 +90,8 @@ Expected startup logs:
 
 - `Starting PostgreSQL MCP Server in RESTRICTED mode`
 - `Successfully connected to database and initialized connection pool`
-- `Accepting Host headers:` including `127.0.0.1:*` and `localhost:*`
+- `Accepting Host headers:` including `127.0.0.1:*`, `localhost:*`, and
+  `postgres-mcp`
 - a warning that the HTTP transport has no authentication (expected in Docker,
   even though the published port is loopback only)
 
@@ -92,15 +108,51 @@ If practical, do an MCP `initialize`/`tools/list` round trip against
 `http://127.0.0.1:8765/mcp` and confirm `execute_sql` and `explain_query` are
 available.
 
+## Open WebUI
+
+Open WebUI joins `barkeep-mcp` in `../openwebui/compose.yaml`. Recreate it after
+the network or that Compose file changes:
+
+```bash
+cd /opt/homelab/hosts/roadkill/openwebui
+docker compose up -d
+docker compose exec openwebui getent hosts postgres-mcp
+```
+
+The last command should print the Postgres MCP container's address on
+`barkeep-mcp`. Then, as an Open WebUI administrator, add the connector under
+**Settings → Integrations → Tools → Connectors**:
+
+| Field | Value |
+| ----- | ----- |
+| Type | MCP (Streamable HTTP) |
+| URL | `http://postgres-mcp:8000/mcp` |
+| Auth | None |
+| Access | only the users or groups that should query barkeep |
+| Function Name Filter List (optional) | `execute_sql, explain_query` |
+
+Click **Verify Connection**, save, then enable the tool in a chat and run a
+read-only query. The connector lives in Open WebUI's database, not in this
+repo. Anyone granted Access can use `agent_reader`'s read-only analytics
+access, so keep Access restricted.
+
 ## Client connection
 
-Endpoint: `http://127.0.0.1:8765/mcp` (Streamable HTTP, not SSE).
+Two addresses reach the same server, depending on where the client runs:
 
-Use the literal `127.0.0.1`, not `localhost`: `localhost` may resolve to `::1`,
-where nothing is published. The endpoint has no TLS; it is loopback only.
+| Client | URL | How it connects |
+| ------ | --- | --------------- |
+| Open WebUI (container) | `http://postgres-mcp:8000/mcp` | over `barkeep-mcp` |
+| Agent on roadkill host | `http://127.0.0.1:8765/mcp` | published loopback port |
+| Client on another machine | `http://127.0.0.1:8765/mcp` | SSH tunnel to roadkill |
 
-Generic MCP client configuration (some clients spell the transport field
-differently):
+All use Streamable HTTP, not SSE. The host endpoint must use the literal
+`127.0.0.1`, not `localhost`: `localhost` may resolve to `::1`, where nothing
+is published. Neither endpoint has TLS; Open WebUI's connection stays on the
+private Docker network, and the loopback endpoint is host-local.
+
+Generic MCP client configuration for a host or tunneled client (some clients
+spell the transport field differently):
 
 ```json
 {
@@ -113,26 +165,27 @@ differently):
 }
 ```
 
-### Clients elsewhere
+### Adding another containerized client
 
-The client must run on the roadkill host itself. Two other cases do not work
-with this setup:
+Attach the client container to the same external `barkeep-mcp` network and use
+`http://postgres-mcp:8000/mcp` with no auth. No server change is needed:
+`--allowed-hosts=postgres-mcp` already accepts that name, and the network is
+flat, so clients on it can reach each other as well. The new client gets the
+same `agent_reader` access and tools as Open WebUI; if it needs different
+permissions or a separate boundary, run a second Postgres MCP Pro instance
+with its own role instead. Keep the network off `edge` and out of Caddy unless
+an authenticating layer is added in front. Do not attach the server to `edge`
+or publish it on the LAN.
 
-- **A container on roadkill** (Open WebUI, Hermes, n8n) cannot use the loopback
-  URL: `127.0.0.1` inside a container is the container itself. Do not fix this
-  by attaching the server to `edge` or publishing it on the LAN. If a
-  containerized client needs access, design it explicitly; remember the server
-  must stay on `barkeep_data`, so other containers there can already reach its
-  port, and `--allowed-hosts` is not authentication.
-- **A client on another machine** (such as the PC) can use an SSH tunnel to
-  roadkill and then the same URL locally:
+A client on another machine (such as the PC) can use an SSH tunnel to roadkill
+and then the same loopback URL locally:
 
-  ```bash
-  ssh -N -L 8765:127.0.0.1:8765 <user>@192.168.0.231
-  ```
+```bash
+ssh -N -L 8765:127.0.0.1:8765 <user>@192.168.0.231
+```
 
-  The tunnel carries the unauthenticated HTTP connection inside SSH; do not
-  expose port 8765 directly.
+The tunnel carries the unauthenticated HTTP connection inside SSH; do not
+expose port 8765 directly.
 
 ## Upgrading
 
