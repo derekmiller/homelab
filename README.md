@@ -10,8 +10,8 @@ and the networks that let separate Compose projects find each other.
 Application stacks live here too, in the directory of the host that runs them
 (`hosts/roadkill/<app>/`), because a stack *is* host configuration: a volume, a
 network, a port. An application with its own release cadence, CI, or contributors
-keeps its own repository and joins `edge` from there — barkeep is the example,
-and this repo only needs the name it answers on.
+keeps its own repository; this repo owns the stacks it runs and only needs the
+names of external services it calls.
 
 ```
 hosts/
@@ -21,6 +21,12 @@ hosts/
       Caddyfile        # every site served from this host
     compose.tinfoil.yaml
     README.md          # what runs here, and the addresses it answers on
+    metabase/          # BI front-end for barkeep's Postgres, with its own Postgres
+      compose.yaml
+      .env.example     # copy to .env and fill in the secrets
+      backup.sh
+      metabase-backup.service
+      metabase-backup.timer
     openwebui/         # chat front-end; Ollama stays on the PC
       compose.yaml
       backup.sh
@@ -88,7 +94,7 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project is Caddy; the `tinfoil` stack uses its own
-`compose.tinfoil.yaml`. Each app stack (`openwebui/`, `n8n/`, `hermes/`,
+`compose.tinfoil.yaml`. Each app stack (`metabase/`, `openwebui/`, `n8n/`, `hermes/`,
 `postgres-mcp/`, `android-sms-gateway/`) is a separate Compose project and is
 updated from its own directory after the pull, as documented in its README.
 
@@ -131,10 +137,9 @@ PR against the rules in `renovate.json`; you merge it. Nothing runs on
 `roadkill`, and nothing on the host has write access to the Docker socket. No
 third-party app is installed on this repository.
 
-It manages every `image:` tag here: Caddy, the Tinfoil proxy, Open WebUI,
-n8n with its Postgres, Hermes Agent, Postgres MCP Pro, and the
-android-sms-gateway server and MariaDB images. Metabase is pinned in the
-barkeep repository, so it is updated from there.
+It manages every `image:` tag here: Caddy, the Tinfoil proxy, Metabase with its
+Postgres, Open WebUI, n8n with its Postgres, Hermes Agent, Postgres MCP Pro, and the
+android-sms-gateway server and MariaDB images.
 
 **GitHub Action versions are not managed.** Bumping one means editing
 `.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`
@@ -159,7 +164,7 @@ without repository activity**. If PRs stop arriving, run
 
 **A merged PR is not a deployment.** Nothing restarts. `hosts/roadkill` still
 needs `git pull && docker compose up -d` for Caddy, and each app stack
-(`openwebui/`, `n8n/`, `hermes/`, `android-sms-gateway/`) needs its own `up -d`
+(`metabase/`, `openwebui/`, `n8n/`, `hermes/`, `android-sms-gateway/`) needs its own `up -d`
 from its own directory. That is deliberate: `edge_caddy_data` holds the LAN's
 local CA, so a proxy restart is never incidental.
 
@@ -182,6 +187,11 @@ Release age, priority, and labels:
   Postgres **major** bump cannot reuse the old data directory, so follow the
   fresh-volume dump-and-restore procedure in
   [`hosts/roadkill/n8n/README.md`](hosts/roadkill/n8n/README.md#postgresql-major-upgrades).
+- **Metabase and its Postgres** carry `needs-backup` and `manual-upgrade`:
+  Metabase migrates its application database in place on first start, and its
+  Postgres has the same fresh-volume major-upgrade requirement. Take a manual
+  backup before merging either; the procedure is in
+  [`hosts/roadkill/metabase/README.md`](hosts/roadkill/metabase/README.md#postgresql-major-upgrades).
 - **Hermes Agent** carries `needs-backup` and `manual-upgrade`: it migrates its
   saved state on start. Take a manual backup before merging one.
 - **Postgres MCP Pro** carries `manual-upgrade`: it is pre-1.0,

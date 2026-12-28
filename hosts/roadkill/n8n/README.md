@@ -7,7 +7,7 @@ stack publishes no port and is reached only through Caddy over `edge`.
 ## First start
 
 `../pki/bundle.pem` must exist first — n8n mounts it so workflows can call
-other `*.roadkill.lan` services (Metabase at `https://barkeep.roadkill.lan`,
+other `*.roadkill.lan` services (Metabase at `https://metabase.roadkill.lan`,
 Open WebUI at `https://openwebui.roadkill.lan`) without losing public roots.
 Docker creates a *directory* at a missing bind source, so a forgotten step
 shows up as a file that is not a file rather than as a clear error.

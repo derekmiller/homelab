@@ -2,9 +2,8 @@
 
 The always-on Linux box on the LAN: 192.168.0.231, Ubuntu 26.04. It runs the
 reverse proxy for every service on the LAN, plus the applications in this
-directory. Containers deployed from *other* repositories — barkeep's Metabase —
-join the same `edge` network and are reached by name; they are not configured
-here.
+directory. Every application stack lives here as its own Compose project and
+is reached by name over the shared `edge` network.
 
 ## What runs here
 
@@ -12,6 +11,7 @@ here.
 | --------------- | ----------------- | ----------------------------------- |
 | `edge`          | `compose.yaml`    | 80, 443 (and 443/udp for HTTP/3)    |
 | `tinfoil`       | `compose.tinfoil.yaml` | 127.0.0.1:3301 only            |
+| `metabase`      | `metabase/compose.yaml` | `metabase:3000` over `edge`  |
 | `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
 | `n8n`           | `n8n/compose.yaml` | `n8n:5678` over `edge`        |
 | `hermes`        | `hermes/compose.yaml` | `hermes:9120` over `edge`  |
@@ -27,13 +27,13 @@ resolve and browsers still warn.
 
 Current sites:
 
-- `barkeep.roadkill.lan` → `metabase:3000`, from the barkeep pipeline.
 - `hermes.roadkill.lan` → `hermes:9120`, the stack in `hermes/`.
+- `metabase.roadkill.lan` → `metabase:3000`, the stack in `metabase/`.
 - `n8n.roadkill.lan` → `n8n:5678`, the stack in `n8n/`.
 - `openwebui.roadkill.lan` → `openwebui:8080`, the stack in `openwebui/`.
 - `android-sms-gateway.roadkill.lan` → `android-sms-gateway:3000`, the stack
   in `android-sms-gateway/`.
-- `roadkill.lan` → redirect to `barkeep.roadkill.lan`.
+- `roadkill.lan` → redirect to `metabase.roadkill.lan`.
 
 To add a service: attach its container to the `edge` network (an external
 network in its own Compose file), add a site block to `caddy/Caddyfile`,
@@ -62,9 +62,8 @@ which is also what you need **once** after changing the `admin` line itself,
 because the old config has to be replaced before the new API exists.
 
 An application stack this host runs lives in a subdirectory (`hosts/roadkill/`
-`<app>/`), with its own `name:` and its own Compose project. An application owned
-by another repository — barkeep — is cloned and run from its own checkout, and
-this directory only needs the name it answers on.
+`<app>/`), with its own `name:` and its own Compose project. Its state, backups,
+and upgrade steps live with it, not in a sibling repository.
 
 ### Containers calling a `.lan` name
 
@@ -72,7 +71,7 @@ Two things break here, in order, and neither one looks like a network fault.
 
 **1. The name resolves to the host, and the host is not reachable from inside.**
 Pi-hole points every site name at 192.168.0.231, so a container that calls
-`https://barkeep.roadkill.lan/api/health` sends the packet to its own host's
+`https://metabase.roadkill.lan/api/health` sends the packet to its own host's
 published port. Docker DNATs that correctly for traffic arriving from the LAN;
 the hairpin from the bridge is dropped, so the request **hangs** until it times
 out instead of being refused. The browser on the same machine works, which makes
@@ -84,7 +83,7 @@ Caddy therefore carries every site name as a network alias:
     networks:
       edge:
         aliases:
-          - barkeep.roadkill.lan
+          - metabase.roadkill.lan
 ```
 
 Any container on `edge` now resolves the name to Caddy's container and never
@@ -127,7 +126,7 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project starts Caddy only. The application stacks in
-`openwebui/`, `n8n/`, `hermes/`, `postgres-mcp/`, and `android-sms-gateway/` are
+`metabase/`, `openwebui/`, `n8n/`, `hermes/`, `postgres-mcp/`, and `android-sms-gateway/` are
 separate Compose projects; update each from its own directory per its README.
 
 Run `../../scripts/check.sh` first; CI runs the same script on every push.
@@ -141,24 +140,15 @@ next start generates a new one and every browser shows
 
 `docker compose down` without `-v` is fine. `up -d` is fine.
 
-## Metabase AI
+## Metabase
 
-Metabase reaches the Tinfoil proxy at `http://tinfoil:3301/v1` because both join
-`edge`. Because the address is private, Metabase requires
-`MB_LLM_ALLOWED_NETWORKS` to include it — set in the barkeep repository's
-`.env`, not here, since that is where Metabase is configured.
-
-Metabase also ships an MCP server at `/api/metabase-mcp`, which is how Open WebUI
-queries the analytics views from a chat. It authenticates with OAuth 2.1 only —
-no API key — and builds its discovery URLs from the request's own origin, so the
-client must use the public name, not `metabase:3000`:
-
-```
-https://barkeep.roadkill.lan/api/metabase-mcp
-```
-
-That is why the name has to work from inside a container (`edge` alias and the
-CA bundle, both above) rather than in the browser alone.
+`metabase/` is the BI front-end for barkeep's Postgres. It has its own
+application-database Postgres container and backup timer; it reads the analytics
+views from barkeep's Postgres over `barkeep_data` as `metabase_reader`. First
+start, migrating the application database, Metabase AI and MCP, backups, and
+upgrades are in [`metabase/README.md`](metabase/README.md). It publishes no port;
+Caddy reaches it as `metabase:3000` over `edge`, and its public name is
+`https://metabase.roadkill.lan`.
 
 ## Postgres MCP Pro
 
