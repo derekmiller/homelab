@@ -94,9 +94,10 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project is Caddy; the `tinfoil` stack uses its own
-`compose.tinfoil.yaml`. Each app stack (`metabase/`, `openwebui/`, `n8n/`, `hermes/`,
-`postgres-mcp/`, `android-sms-gateway/`) is a separate Compose project and is
-updated from its own directory after the pull, as documented in its README.
+`compose.tinfoil.yaml`. Each app stack (`metabase/`, `openwebui/`, `n8n/`,
+`hermes/`, `postgres-mcp/`, `android-sms-gateway/`) is a separate Compose
+project and is updated from its own directory after the pull, as documented in
+its README.
 
 ## Moving from an ad-hoc `/opt/edge`
 
@@ -138,8 +139,8 @@ PR against the rules in `renovate.json`; you merge it. Nothing runs on
 third-party app is installed on this repository.
 
 It manages every `image:` tag here: Caddy, the Tinfoil proxy, Metabase with its
-Postgres, Open WebUI, n8n with its Postgres, Hermes Agent, Postgres MCP Pro, and the
-android-sms-gateway server and MariaDB images.
+Postgres, Open WebUI, n8n with its Postgres, Hermes Agent, Postgres MCP Pro,
+and the android-sms-gateway server and MariaDB images.
 
 **GitHub Action versions are not managed.** Bumping one means editing
 `.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`

@@ -2,8 +2,9 @@
 
 The always-on Linux box on the LAN: 192.168.0.231, Ubuntu 26.04. It runs the
 reverse proxy for every service on the LAN, plus the applications in this
-directory. Every application stack lives here as its own Compose project and
-is reached by name over the shared `edge` network.
+directory. Every application stack lives here as its own Compose project; most
+are reached by name over the shared `edge` network, while loopback or
+private-network stacks are noted in the table below.
 
 ## What runs here
 
@@ -15,7 +16,7 @@ is reached by name over the shared `edge` network.
 | `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
 | `n8n`           | `n8n/compose.yaml` | `n8n:5678` over `edge`        |
 | `hermes`        | `hermes/compose.yaml` | `hermes:9120` over `edge`  |
-| `postgres-mcp`  | `postgres-mcp/compose.yaml` | `127.0.0.1:8765` only |
+| `postgres-mcp`  | `postgres-mcp/compose.yaml` | `127.0.0.1:8765`; `barkeep-mcp` |
 | `android-sms-gateway` | `android-sms-gateway/compose.yaml` | `android-sms-gateway:3000` over `edge` |
 
 ## Names and TLS
@@ -156,7 +157,7 @@ Caddy reaches it as `metabase:3000` over `edge`, and its public name is
 `http://postgres-mcp:8000/mcp` for Open WebUI over the private external
 `barkeep-mcp` network, and at `http://127.0.0.1:8765/mcp` for agents on the
 roadkill host. It requires barkeep migration `011_agent_reader.sql` (barkeep PR
-#23) first. Unlike the Metabase MCP above, it has no authentication or OAuth:
+#23) first. Unlike Metabase's MCP, it has no authentication or OAuth:
 it is not on `edge`, has no Caddy site, and the `agent_reader` role in barkeep's
 Postgres is what limits it to the `analytics` schema. It has its own README with
 the security model, first-start, Open WebUI connector setup, verification,
