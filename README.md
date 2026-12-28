@@ -45,6 +45,10 @@ hosts/
       backup.sh
       android-sms-gateway-backup.service
       android-sms-gateway-backup.timer
+    postgres-mcp/      # read-only SQL/EXPLAIN for barkeep analytics, loopback only
+      compose.yaml
+      .env.example     # copy to .env and fill in the password
+      README.md
 scripts/
   check.sh             # validate every Caddyfile and Compose file, start nothing
 ```
@@ -85,8 +89,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 
 This root Compose project is Caddy; the `tinfoil` stack uses its own
 `compose.tinfoil.yaml`. Each app stack (`openwebui/`, `n8n/`, `hermes/`,
-`android-sms-gateway/`) is a separate Compose project and is updated from its
-own directory after the pull, as documented in its README.
+`postgres-mcp/`, `android-sms-gateway/`) is a separate Compose project and is
+updated from its own directory after the pull, as documented in its README.
 
 ## Moving from an ad-hoc `/opt/edge`
 
@@ -128,9 +132,9 @@ PR against the rules in `renovate.json`; you merge it. Nothing runs on
 third-party app is installed on this repository.
 
 It manages every `image:` tag here: Caddy, the Tinfoil proxy, Open WebUI,
-n8n with its Postgres, Hermes Agent, and the android-sms-gateway server and
-MariaDB images. Metabase is pinned in the barkeep repository, so it is updated
-from there.
+n8n with its Postgres, Hermes Agent, Postgres MCP Pro, and the
+android-sms-gateway server and MariaDB images. Metabase is pinned in the
+barkeep repository, so it is updated from there.
 
 **GitHub Action versions are not managed.** Bumping one means editing
 `.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`
@@ -180,6 +184,10 @@ Release age, priority, and labels:
   [`hosts/roadkill/n8n/README.md`](hosts/roadkill/n8n/README.md#postgresql-major-upgrades).
 - **Hermes Agent** carries `needs-backup` and `manual-upgrade`: it migrates its
   saved state on start. Take a manual backup before merging one.
+- **Postgres MCP Pro** carries `manual-upgrade`: it is pre-1.0,
+  security-relevant, and its HTTP flags have changed between minors. Review
+  the release notes and flags in `compose.yaml` before merging, per
+  [`hosts/roadkill/postgres-mcp/README.md`](hosts/roadkill/postgres-mcp/README.md).
 - **android-sms-gateway and MariaDB** carry `needs-backup` and `manual-upgrade`:
   the server migrates its schema on start, and a MariaDB major bump can migrate
   the datastore itself. Take a manual backup before merging either, per

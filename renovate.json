@@ -64,6 +64,12 @@
       "labels": ["needs-backup", "manual-upgrade"]
     },
     {
+      "description": "Postgres MCP Pro is pre-1.0, security-relevant, and its HTTP flags have changed between minors; compose.yaml says to bump it deliberately, per hosts/roadkill/postgres-mcp/README.md.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["crystaldba/postgres-mcp"],
+      "labels": ["manual-upgrade"]
+    },
+    {
       "description": "Keep MariaDB on its 11.8 LTS line: moving to another major line is a dump/restore into a fresh volume, not a tag bump, per hosts/roadkill/android-sms-gateway/README.md.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["mariadb"],

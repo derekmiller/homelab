@@ -1,0 +1,51 @@
+# Postgres MCP Pro: read-only SQL and EXPLAIN for barkeep's analytics views.
+#
+#   cd /opt/homelab/hosts/roadkill/postgres-mcp
+#   umask 077
+#   printf 'AGENT_READER_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env
+#   chmod 600 .env
+#   docker compose up -d
+#
+# Reachable only on host loopback. The server must join `barkeep_data` to reach
+# `db`, so other containers on that network can reach its port too; the
+# read-only role, not the network, is the boundary. See README.md.
+name: postgres-mcp
+
+services:
+  postgres-mcp:
+    # Pinned to an exact release, never `latest`: pre-1.0, and its HTTP flags
+    # have changed between minors. Bump deliberately; see README.md.
+    image: crystaldba/postgres-mcp:0.4.0
+    restart: unless-stopped
+    environment:
+      # The password comes from the gitignored `.env` next to this file. The
+      # default-empty expansion keeps `docker compose config` rendering in
+      # scripts/check.sh, where no `.env` exists. The generated password is
+      # hex, so it needs no URI escaping.
+      DATABASE_URI: postgresql://agent_reader:${AGENT_READER_PASSWORD:-}@db:5432/barkeep
+    command:
+      # Restricted mode allows read-only transactions only and caps execution
+      # time. It does not scope schemas: the `agent_reader` role does.
+      - --access-mode=restricted
+      - --transport=streamable-http
+      # The server must listen on 0.0.0.0 inside the container for Docker to
+      # forward the published port. The Host-header check still applies; the
+      # default allowlist accepts 127.0.0.1 on any port.
+      - --streamable-http-host=0.0.0.0
+      - --streamable-http-port=8000
+    ports:
+      # Host loopback only. Nothing is published to the LAN, and there is no
+      # Caddy site or `edge` attachment.
+      - "127.0.0.1:8765:8000"
+    networks:
+      # Narrow network shared with barkeep's Postgres, created once on the host
+      # by the barkeep deployment. Keeps the database off `edge`. Connect as
+      # host `db`, database `barkeep`, user `agent_reader` (analytics only).
+      - barkeep_data
+
+networks:
+  barkeep_data:
+    # Defined on the roadkill host by the barkeep deployment; external so it
+    # survives either project's `docker compose down`.
+    external: true
+    name: barkeep_data

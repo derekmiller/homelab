@@ -15,6 +15,7 @@ here.
 | `openwebui`     | `openwebui/compose.yaml` | `openwebui:8080` over `edge`  |
 | `n8n`           | `n8n/compose.yaml` | `n8n:5678` over `edge`        |
 | `hermes`        | `hermes/compose.yaml` | `hermes:9120` over `edge`  |
+| `postgres-mcp`  | `postgres-mcp/compose.yaml` | `127.0.0.1:8765` only |
 | `android-sms-gateway` | `android-sms-gateway/compose.yaml` | `android-sms-gateway:3000` over `edge` |
 
 ## Names and TLS
@@ -126,8 +127,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project starts Caddy only. The application stacks in
-`openwebui/`, `n8n/`, `hermes/`, and `android-sms-gateway/` are separate Compose
-projects; update each from its own directory per its README.
+`openwebui/`, `n8n/`, `hermes/`, `postgres-mcp/`, and `android-sms-gateway/` are
+separate Compose projects; update each from its own directory per its README.
 
 Run `../../scripts/check.sh` first; CI runs the same script on every push.
 
@@ -158,6 +159,16 @@ https://barkeep.roadkill.lan/api/metabase-mcp
 
 That is why the name has to work from inside a container (`edge` alias and the
 CA bundle, both above) rather than in the browser alone.
+
+## Postgres MCP Pro
+
+`postgres-mcp/` serves barkeep's analytics views to agents running on the
+roadkill host over Streamable HTTP at `http://127.0.0.1:8765/mcp`. Unlike the
+Metabase MCP above, it has no authentication or OAuth: it is loopback only, not
+on `edge`, and the `agent_reader` role in barkeep's Postgres is what limits it
+to the `analytics` schema. It has its own README with the security model,
+first-start, verification, upgrade, and password-rotation steps:
+[`postgres-mcp/README.md`](postgres-mcp/README.md).
 
 ## Hermes Agent
 
