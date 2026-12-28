@@ -40,11 +40,21 @@ Barkeep must already have:
 
 - the external `barkeep_data` network with its Postgres reachable as `db` on
   port `5432`, database `barkeep`;
-- a login role `agent_reader` that is a member of `analytics_reader` and has no
-  privileges on `core`.
+- barkeep migration **`011_agent_reader.sql`** (barkeep PR #23) merged and
+  applied, creating the login role `agent_reader` as a member of
+  `analytics_reader` with no privileges on `core`.
 
-If `agent_reader` does not exist, stop: barkeep needs a migration to create it.
-Do not create or alter roles outside the barkeep migrations.
+This stack cannot be started before that migration is applied. Do not create or
+alter roles outside the barkeep migrations. From the barkeep checkout on
+roadkill, confirm the role exists before starting:
+
+```bash
+./scripts/compose.sh exec db psql -U barkeep -d barkeep -tAc \
+  "SELECT pg_has_role('agent_reader', 'analytics_reader', 'MEMBER')"
+```
+
+That prints `t` when the role exists and is a member of `analytics_reader`;
+anything else means stop and report that barkeep needs the migration.
 
 The host also needs the private network shared with Open WebUI, created once:
 
@@ -71,7 +81,9 @@ The password is written straight to `.env` and never echoed. Do not print
 it expands `${AGENT_READER_PASSWORD}` into the rendered URI.
 
 Set the same password on the Postgres role from the barkeep checkout on
-roadkill. `\password` prompts twice without echoing:
+roadkill. `\password` prompts twice without echoing. When prompted, read
+`AGENT_READER_PASSWORD` from `.env` in your own terminal and enter it at the
+prompt; it is not echoed, and should not be pasted into chat or shell history.
 
 ```bash
 ./scripts/compose.sh exec db psql -U barkeep -d barkeep -c '\password agent_reader'

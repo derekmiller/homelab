@@ -165,7 +165,8 @@ CA bundle, both above) rather than in the browser alone.
 `postgres-mcp/` serves barkeep's analytics views at
 `http://postgres-mcp:8000/mcp` for Open WebUI over the private external
 `barkeep-mcp` network, and at `http://127.0.0.1:8765/mcp` for agents on the
-roadkill host. Unlike the Metabase MCP above, it has no authentication or OAuth:
+roadkill host. It requires barkeep migration `011_agent_reader.sql` (barkeep PR
+#23) first. Unlike the Metabase MCP above, it has no authentication or OAuth:
 it is not on `edge`, has no Caddy site, and the `agent_reader` role in barkeep's
 Postgres is what limits it to the `analytics` schema. It has its own README with
 the security model, first-start, Open WebUI connector setup, verification,

@@ -6,6 +6,10 @@
 #   chmod 600 .env
 #   docker compose up -d
 #
+# Requires barkeep migration 011_agent_reader.sql (barkeep PR #23) to be
+# applied first: it creates the `agent_reader` login in `analytics_reader`
+# with no `core` access.
+#
 # Reachable only on host loopback. The server must join `barkeep_data` to reach
 # `db`, so other containers on that network can reach its port too; the
 # read-only role, not the network, is the boundary. See README.md.
