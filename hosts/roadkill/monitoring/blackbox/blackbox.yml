@@ -42,6 +42,9 @@ modules:
       preferred_ip_protocol: ip4
       transport_protocol: udp
       valid_rcodes: [NOERROR]
+      # Regexes match the whole resource-record string
+      # (e.g. "roadkill.lan.\t0\tIN\tA\t192.168.0.231"), not just the answer
+      # field, so require whitespace before the address and the end of the record.
       validate_answer_rrs:
         fail_if_none_matches_regexp:
-          - '^192\.168\.0\.231$'
+          - '[[:space:]]192\.168\.0\.231$'
