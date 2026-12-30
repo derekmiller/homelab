@@ -15,7 +15,7 @@ exporters, and the ntfy bridge stay on the private `backend` network.
 | ------ | -------------- |
 | `blackbox-http` | `https://metabase.roadkill.lan/api/health`, `https://openwebui.roadkill.lan/health`, `https://n8n.roadkill.lan/healthz`, `https://roadkill.lan/` — expects 2xx through Caddy |
 | `blackbox-web` | `https://hermes.roadkill.lan/`, `https://android-sms-gateway.roadkill.lan/` — expects any non-5xx response (login redirect/401 counts as up) |
-| `node` | host CPU, memory, load, filesystems, network interfaces, uptime |
+| `node` | host CPU, memory, load, filesystems, uptime (from read-only host mounts) |
 | `prometheus`, `alertmanager` | self-monitoring (rule failures, failed notifications, rejected config) |
 
 Probes take the same path a browser does: name → Caddy network alias → app, so
@@ -61,18 +61,20 @@ Then finish the plumbing on the host:
 3. Open `https://grafana.roadkill.lan` and sign in with `GF_SECURITY_ADMIN_USER`
    / `GF_SECURITY_ADMIN_PASSWORD`. Sign-up and anonymous access are disabled.
 
-### Fixed subnet for host metrics
+### How host metrics are collected
 
-`node-exporter` uses `network_mode: host` to see the machine's real interfaces
-and filesystems, but it must not expose port 9100 on the LAN. The `backend`
-network is pinned to `172.30.250.0/24` and node-exporter binds
-`172.30.250.1:9100` — the bridge gateway — so only containers on that network
-can reach it; Prometheus scrapes that address as the `node` target.
+`node-exporter` is a normal container on the private `backend` network, reached
+by Prometheus as `node-exporter:9100` through Docker DNS. It is not host
+networked and publishes nothing: host CPU, memory, load, uptime, and filesystems
+come from read-only mounts of `/proc`, `/sys`, and `/` (`/:/host:ro,rslave`)
+with `--path.rootfs=/host`. It runs unprivileged, has no capabilities added,
+and mounts no Docker socket.
 
-If `docker compose up -d` fails with a subnet overlap, choose another unused
-`/24` (check `ip route` and `docker network ls`) and update **both** the
-`backend` subnet in `compose.yaml` and the `node` target in
-`prometheus/prometheus.yml`, plus the node-exporter listen address.
+Host interface throughput is intentionally not collected: in bridge mode
+`node_network_*` would describe the exporter's own container interface rather
+than the LAN/WAN NICs, so the dashboard uses a Disk free panel instead. Adding
+host network throughput later would require a deliberate host-networking design,
+not a flag flip.
 
 ## Alerts and ntfy
 
@@ -132,7 +134,7 @@ Grafana provisions its datasources and dashboards from this repo at start:
 - `grafana/provisioning/dashboards/dashboards.yml` — loads every JSON in
   `grafana/dashboards/` into the **Homelab** folder every 30 seconds
 - `grafana/dashboards/homelab-overview.json` — site up/down tiles and history,
-  probe response time, CPU/memory/disk/load/network, host uptime, scrape
+  probe response time, CPU/memory/disk/load, disk free, host uptime, scrape
   targets
 
 UI edits are not written back to the volume (`allowUiUpdates: false`):
