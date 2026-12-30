@@ -1015,7 +1015,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "barkeep_ingest_expected_business_date_timestamp_seconds",
+          "expr": "barkeep_ingest_expected_business_date_timestamp_seconds * 1000",
           "instant": true,
           "legendFormat": "",
           "range": false,
