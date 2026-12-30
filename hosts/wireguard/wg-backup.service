@@ -1,0 +1,21 @@
+[Unit]
+Description=Back up WireGuard configuration and keys
+Documentation=file:/opt/homelab/hosts/wireguard/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+SyslogIdentifier=wg-backup
+WorkingDirectory=/opt/homelab/hosts/wireguard
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# The archive contains the server private key and every PresharedKey, so
+# systemd creates /var/lib/wireguard-backup root-owned, mode 0700.
+StateDirectory=wireguard-backup
+StateDirectoryMode=0700
+# Optional overrides: WG_BACKUP_KEEP, WG_BACKUP_REMOTE.
+EnvironmentFile=-/etc/wireguard/backup.env
+ExecStart=/usr/bin/env bash /opt/homelab/hosts/wireguard/backup.sh
+TimeoutStartSec=5min
+NoNewPrivileges=true
+PrivateTmp=true

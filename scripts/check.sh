@@ -5,6 +5,10 @@
 #   ./scripts/check.sh
 #
 # Per host directory:
+#   0. A host is either a Compose host (has a top-level compose.yaml) or a
+#      native host (no Docker; requires README.md and an executable install.sh,
+#      and every *.sh in the directory must parse). The Compose checks below
+#      apply only to Compose hosts.
 #   1. Every compose*.yaml under it renders (docker compose config). App stacks
 #      live in subdirectories of the host that runs them, so this is recursive.
 #   2. Every compose file declares a top-level `name:` literally, and Compose
@@ -39,7 +43,7 @@ for dir in hosts/*/; do
   host=$(basename "$dir")
 
   caddyfile="$dir/caddy/Caddyfile"
-  if [ ! -f "$caddyfile" ]; then
+  if [ -f "$dir/compose.yaml" ] && [ ! -f "$caddyfile" ]; then
     echo "FAIL $host: no caddy/Caddyfile"
     fail=1
   fi
@@ -70,6 +74,32 @@ for dir in hosts/*/; do
     fi
   done < <(find "$dir" -name 'compose*.yaml' -type f | sort)
 
+  if [ ! -f "$dir/compose.yaml" ]; then
+    # Native host: no Docker. Documentation, an installer, and parseable
+    # scripts are the contract; there is no Compose file or Caddyfile to fake.
+    if [ ! -f "$dir/README.md" ]; then
+      echo "FAIL $host: native host has no README.md"
+      fail=1
+    fi
+    if [ ! -x "$dir/install.sh" ]; then
+      echo "FAIL $host: native host has no executable install.sh"
+      fail=1
+    fi
+    scripts_found=0
+    while IFS= read -r script; do
+      scripts_found=$((scripts_found + 1))
+      if bash -n "$script"; then
+        echo "ok   $host: ${script#"$dir"/} parses"
+      else
+        echo "FAIL $host: ${script#"$dir"/} has a syntax error"
+        fail=1
+      fi
+    done < <(find "$dir" -name '*.sh' -type f | sort)
+    if [ "$scripts_found" -eq 0 ]; then
+      echo "FAIL $host: native host has no shell scripts to install"
+      fail=1
+    fi
+  else
   # Validate the Caddyfile with the caddy image this host actually pins, so the
   # check cannot pass on a version the host does not run.
   caddy_image=$(printf '%s' "$(docker compose -f "$dir/compose.yaml" config --format json)" \
@@ -105,6 +135,7 @@ print('\n'.join((n.get('edge') or {}).get('aliases') or []))
       fail=1
     fi
   done
+  fi
 
   # The monitoring stack's configs are validated with the exact images its
   # compose file pins. A Prometheus rule or Alertmanager config that the

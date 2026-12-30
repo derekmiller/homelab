@@ -1,0 +1,7 @@
+# Pi-hole v6 settings owned by this repo. Applied with
+# `pihole-FTL --config <key> <value>` by install.sh.
+#
+# The admin password hash, TLS files, gravity DB, blocklists, and every other
+# key stay on the Pi and are never tracked here.
+dns.upstreams = [ 9.9.9.10, 149.112.112.10 ]
+dns.listeningMode = LOCAL

@@ -29,7 +29,9 @@ docker compose ps
 `N8N_ENCRYPTION_KEY` somewhere safe and off this host: it is not in the database
 dump, so a restore without it brings back workflows but not usable credentials.
 
-Then add the Pi-hole local DNS record `n8n.roadkill.lan` → `192.168.0.231`.
+The record `n8n.roadkill.lan` → `192.168.0.231` is tracked in
+[`../../pihole/config/dns-hosts.txt`](../../pihole/config/dns-hosts.txt) and
+applied by `hosts/pihole/install.sh`.
 The first visit sets up the owner account. That account is the only thing
 protecting the instance on the LAN, so use a real password and enable 2FA if
 offered.

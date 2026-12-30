@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily WireGuard configuration backup
+Documentation=file:/opt/homelab/hosts/wireguard/README.md
+
+[Timer]
+# 04:30, after the Pi-hole backup on the other Pi.
+OnCalendar=*-*-* 04:30:00
+RandomizedDelaySec=15min
+# A Pi that was off at 04:30 still gets a snapshot on next boot.
+Persistent=true
+Unit=wg-backup.service
+
+[Install]
+WantedBy=timers.target

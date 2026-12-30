@@ -14,9 +14,14 @@ exporters, and the ntfy bridge stay on the private `backend` network.
 | Source | What it checks |
 | ------ | -------------- |
 | `blackbox-http` | `https://metabase.roadkill.lan/api/health`, `https://openwebui.roadkill.lan/health`, `https://n8n.roadkill.lan/healthz`, `https://roadkill.lan/` — expects 2xx through Caddy |
-| `blackbox-web` | `https://hermes.roadkill.lan/`, `https://android-sms-gateway.roadkill.lan/` — expects any non-5xx response (login redirect/401 counts as up) |
-| `node` | host CPU, memory, load, filesystems, uptime (from read-only host mounts) |
+| `blackbox-web` | `https://hermes.roadkill.lan/`, `https://android-sms-gateway.roadkill.lan/`, `http://192.168.0.2/admin/` (Pi-hole UI, by IP) — expects any non-5xx response (login redirect/401 counts as up) |
+| `blackbox-dns` | `192.168.0.2:53` — asks Pi-hole for `roadkill.lan` and requires `192.168.0.231` back, so DNS failing while FTL is up is caught |
+| `node` | host CPU, memory, load, filesystems, uptime on `roadkill` (container), and natively installed node-exporter on `pihole` (`192.168.0.2:9100`) and `wireguard` (`192.168.0.3:9100`) |
 | `prometheus`, `alertmanager` | self-monitoring (rule failures, failed notifications, rejected config) |
+
+The two native hosts also report systemd unit health every minute through
+node-exporter's textfile collector (`homelab_unit_active{unit="…"}`), which is
+what `PiholeDown` and `WireguardDown` alert on.
 
 Probes take the same path a browser does: name → Caddy network alias → app, so
 a broken Caddy site or certificate is caught as a failure, not just a dead
@@ -44,7 +49,10 @@ empty admin password and the bridge cannot publish without `NTFY_TOPIC`.
 
 Then finish the plumbing on the host:
 
-1. Add the Pi-hole *Local DNS Record* `grafana.roadkill.lan → 192.168.0.231`.
+1. The record `grafana.roadkill.lan → 192.168.0.231` is tracked in
+   [`../../pihole/config/dns-hosts.txt`](../../pihole/config/dns-hosts.txt); if
+   you have not deployed the Pi-hole host yet, run
+   `cd /opt/homelab/hosts/pihole && sudo ./install.sh` there.
 2. The Caddy site and its network alias live in `../caddy/Caddyfile` and
    `../compose.yaml`. Pulling those changes needs Caddy recreated for the
    alias, then a reload for the Caddyfile:
@@ -70,11 +78,19 @@ come from read-only mounts of `/proc`, `/sys`, and `/` (`/:/host:ro,rslave`)
 with `--path.rootfs=/host`. It runs unprivileged, has no capabilities added,
 and mounts no Docker socket.
 
-Host interface throughput is intentionally not collected: in bridge mode
-`node_network_*` would describe the exporter's own container interface rather
-than the LAN/WAN NICs, so the dashboard uses a Disk free panel instead. Adding
-host network throughput later would require a deliberate host-networking design,
-not a flag flip.
+Host interface throughput is intentionally not collected on roadkill: in bridge
+mode `node_network_*` would describe the exporter's own container interface
+rather than the LAN/WAN NICs, so the dashboard uses a Disk free panel instead.
+Adding host network throughput later would require a deliberate host-networking
+design, not a flag flip.
+
+On `pihole` (192.168.0.2) and `wireguard` (192.168.0.3), node-exporter v1.13.1
+is installed natively by each host's `install.sh` (pinned release tarball,
+checksum-verified) and scraped at its LAN address. Its unit sets
+`IPAddressAllow=192.168.0.231` / `IPAddressDeny=any`, so only roadkill can
+reach port 9100. Each Pi's `service-status.timer` writes
+`/var/lib/node-exporter/textfile/service-status.prom` every minute with
+`homelab_unit_active` for its service and `homelab_status_last_run_timestamp_seconds`.
 
 ## Alerts and ntfy
 
@@ -84,7 +100,11 @@ Rules live in `prometheus/rules/homelab.rules.yml`; routing lives in
 - **SiteDown** (critical): any blackbox probe failing for 3 minutes
 - **SiteSlow** (warning): probe over 5s for 10 minutes
 - **TargetDown** / **HostDown** (critical): Prometheus cannot scrape a target
-  or node-exporter
+  or node-exporter (the summary names the affected `host`)
+- **PiholeDown** / **WireguardDown** (critical): `pihole-FTL.service` or
+  `wg-quick@wg0.service` not active for 2 minutes
+- **ServiceStatusStale** (warning): a Pi's `service-status.timer` has not
+  reported for 5 minutes, so the service alerts may be blind
 - **DiskSpaceLow** (warning, under 15% free) and **DiskSpaceCritical**
   (critical, under 5%)
 - **MemoryPressure** (warning, under 10% available) and **HighLoad** (warning,
@@ -145,7 +165,9 @@ need `docker compose restart grafana`.
 To add a site to the probes, add its URL to the appropriate `static_configs`
 list in `prometheus/prometheus.yml` (use `blackbox-http` with an
 unauthenticated health endpoint, or `blackbox-web` for a root URL behind login),
-add the Caddy site and alias as usual, and reload Prometheus.
+add the Caddy site and alias as usual, add its A record to
+`hosts/pihole/config/dns-hosts.txt` and deploy the Pi-hole host, and reload
+Prometheus.
 
 ## Backups
 
@@ -205,7 +227,9 @@ All images are pinned. Renovate opens PRs; nothing updates on its own.
   TSDB is metric history only — no backup needed, but expect a gap if a major
   migration fails.
 - **Alertmanager, node-exporter, blackbox-exporter, ntfy-bridge Python**: routine
-  PRs; review and deploy from this directory after pulling.
+  PRs; review and deploy from this directory after pulling. The native
+  node-exporter on the two Pis is pinned separately in their `install.sh`; bump
+  that by hand and re-run the host's installer.
 
 A merged PR is not a deployment: pull on the host and run
 `docker compose up -d` here after `../../scripts/check.sh` passes.

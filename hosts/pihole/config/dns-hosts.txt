@@ -1,0 +1,14 @@
+# Local DNS records served by Pi-hole (dns.hosts). Format: <ip> <name>.
+# One record per line; comments and blank lines are ignored.
+#
+# hosts/pihole/install.sh renders this list into Pi-hole as dns.hosts, so this
+# file is the source of truth — do not add records in the Pi-hole web UI only.
+# Keep the *.roadkill.lan names in step with hosts/roadkill/caddy/Caddyfile.
+192.168.0.230 pc.lan
+192.168.0.231 roadkill.lan
+192.168.0.231 openwebui.roadkill.lan
+192.168.0.231 n8n.roadkill.lan
+192.168.0.231 hermes.roadkill.lan
+192.168.0.231 android-sms-gateway.roadkill.lan
+192.168.0.231 metabase.roadkill.lan
+192.168.0.231 grafana.roadkill.lan

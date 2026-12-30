@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily Pi-hole configuration backup
+Documentation=file:/opt/homelab/hosts/pihole/README.md
+
+[Timer]
+# 04:20, after roadkill's own backup timers.
+OnCalendar=*-*-* 04:20:00
+RandomizedDelaySec=15min
+# A Pi that was off at 04:20 still gets a snapshot on next boot.
+Persistent=true
+Unit=pihole-backup.service
+
+[Install]
+WantedBy=timers.target

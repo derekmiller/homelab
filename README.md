@@ -67,15 +67,36 @@ hosts/
       grafana-backup.service
       grafana-backup.timer
       README.md
+  pihole/              # Pi-hole v6 DNS on a Raspberry Pi (native, no Docker)
+    config/
+      dns-hosts.txt    # local A records, applied with pihole-FTL --config
+      settings         # dns.upstreams and dns.listeningMode
+    install.sh         # applies settings; node-exporter, status, backup units
+    README.md
+  wireguard/           # WireGuard VPN server on a Raspberry Pi (native, no Docker)
+    config/
+      wg0.conf.template
+      peers.conf       # peer public keys and AllowedIPs; PSKs stay on the Pi
+      sysctl.d/99-wireguard.conf
+    install.sh         # adopts secrets, renders wg0.conf, applies live
+    add-peer.sh        # generate a new peer PSK and print the block to commit
+    README.md
 scripts/
-  check.sh             # validate every Caddyfile, Compose file, and monitoring config, start nothing
+  check.sh             # validate every Caddyfile, Compose file, and monitoring config, start nothing, plus native host scripts
 ```
 
 ## Adding a host
 
-Create `hosts/<name>/` with its own `compose.yaml` and `caddy/Caddyfile`.
-Nothing here is shared between hosts except the conventions, so a second host is
-a directory rather than a refactor.
+Create `hosts/<name>/` as one of two kinds:
+
+- **Compose host** (roadkill): its own `compose.yaml` and `caddy/Caddyfile`.
+  Nothing here is shared between hosts except the conventions, so a second
+  host is a directory rather than a refactor.
+- **Native host** (pihole, wireguard): no Docker at all. Requires `README.md`,
+  an executable `install.sh` run as root after pulling, and tracked config,
+  systemd units, and scripts in the host directory. `scripts/check.sh` runs
+  `bash -n` on every `*.sh` there instead of the Compose/Caddy checks, and
+  rejects a native host with no README, installer, or scripts.
 
 Every `compose.yaml` in this repo must declare a top-level `name:`. That name
 decides the Docker volume names, and for the proxy it holds the local CA — the
@@ -111,6 +132,19 @@ This root Compose project is Caddy; the `tinfoil` stack uses its own
 Compose project and is updated from its own directory after the pull, as
 documented in its README.
 
+The two Raspberry Pis are **native hosts** with their own installers and no
+Docker. They pull the same public repo over HTTPS and deploy from the host
+directory:
+
+```bash
+cd /opt/homelab && git pull && cd hosts/pihole && sudo ./install.sh
+cd /opt/homelab && git pull && cd hosts/wireguard && sudo ./install.sh
+```
+
+Both accept `--dry-run` to print what would change without touching anything.
+Secrets (WireGuard private/preshared keys) live only on the `wireguard` Pi and
+are adopted from the existing install on first run; see each host's README.
+
 ## Moving from an ad-hoc `/opt/edge`
 
 If Caddy already runs from a directory that is not this clone, the project name
@@ -139,10 +173,10 @@ still `edge_caddy_data` — a different name means a different CA.
 ```
 
 It renders each Compose file, runs `caddy validate` against each Caddyfile in
-the same image the host uses, and checks the monitoring Prometheus rules,
-Alertmanager config, blackbox config, dashboards, and ntfy bridge. A broken
-Caddyfile takes down every site at once, so this runs in CI on every push as
-well.
+the same image the host uses, checks the monitoring Prometheus rules,
+Alertmanager config, blackbox config, dashboards, and ntfy bridge, and
+syntax-checks the native hosts' shell scripts. A broken Caddyfile takes down
+every site at once, so this runs in CI on every push as well.
 
 ## Dependency updates
 
@@ -156,6 +190,11 @@ It manages every `image:` tag here: Caddy, the Tinfoil proxy, Metabase with its
 Postgres, Open WebUI, n8n with its Postgres, Hermes Agent, Postgres MCP Pro,
 the android-sms-gateway server and MariaDB images, and the monitoring stack's
 Prometheus, Grafana, Alertmanager, exporters, and ntfy bridge Python image.
+
+**Native binaries on the Pis are not managed.** Pi-hole updates via
+`pihole -up`, WireGuard via apt, and node-exporter's version is pinned in each
+Pi's `install.sh` (kept in step with the monitoring stack's node-exporter
+image). Bump those by hand and re-run the host's `install.sh`.
 
 **GitHub Action versions are not managed.** Bumping one means editing
 `.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`
