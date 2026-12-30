@@ -59,7 +59,7 @@ ftl_get() {
 }
 
 apply_ftl() {
-    local key=$1 value=$2 current
+    local key=$1 value=$2 current rc=0
     current=$(ftl_get "$key")
     if [[ $(normalize "$current") == "$(normalize "$value")" ]]; then
         printf 'unchanged %s\n' "$key"
@@ -69,7 +69,17 @@ apply_ftl() {
     if (( dry_run )); then
         printf '  (dry run, not applied)\n'
     else
-        pihole-FTL --config "$key" "$value" >/dev/null
+        pihole-FTL --config "$key" "$value" >/dev/null || rc=$?
+        if (( rc != 0 )); then
+            printf 'failed to set %s (pihole-FTL exited %s)\n' "$key" "$rc" >&2
+            exit 1
+        fi
+        # Verify the write instead of trusting a silent no-op.
+        current=$(ftl_get "$key")
+        if [[ $(normalize "$current") != "$(normalize "$value")" ]]; then
+            printf 'setting %s did not take effect (still: %s)\n' "$key" "$current" >&2
+            exit 1
+        fi
     fi
     case $key in
         dns.listeningMode) restart_ftl=1 ;;
@@ -160,9 +170,14 @@ if (( ${#records[@]} == 0 )); then
     echo "no records in config/dns-hosts.txt" >&2
     exit 1
 fi
+# pihole-FTL's config CLI expects array entries as quoted strings, e.g.
+# [ "192.168.0.2 name", ... ]. Unquoted entries make --config return nonzero
+# without changing the setting.
 dns_hosts_rendered="[ "
 for record in "${records[@]}"; do
-    dns_hosts_rendered+="$record, "
+    escaped=${record//\\/\\\\}
+    escaped=${escaped//\"/\\\"}
+    dns_hosts_rendered+="\"$escaped\", "
 done
 dns_hosts_rendered="${dns_hosts_rendered%, } ]"
 apply_ftl dns.hosts "$dns_hosts_rendered"
