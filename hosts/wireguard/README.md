@@ -58,8 +58,10 @@ What the first real run does:
    if a peer's PSK cannot be found, the run **fails closed** rather than
    rendering a peer without its PresharedKey.
 2. **Renders `wg0.conf`** from `config/wg0.conf.template` + `config/peers.conf`
-   + the secret files, into a temp file (0600) first. Nothing is printed with
-   real keys; `--dry-run` prints the rendered config with `PrivateKey` and
+   + the secret files, into a temp file (0600) first. The private key is
+   validated with `wg pubkey` before rendering, so a malformed key stops the
+   run instead of writing a broken `wg0.conf`. Nothing is printed with real
+   keys; `--dry-run` prints the rendered config with `PrivateKey` and
    `PresharedKey` redacted.
 3. **Applies only the difference.** The existing `wg0.conf` is copied to
    `/etc/wireguard/backups/wg0.conf.<timestamp>` (root-only, excluded from the
