@@ -113,6 +113,21 @@ extract_psk() {
     ' "$cfg"
 }
 
+# Print the PrivateKey value from an existing wg0.conf, preserving its base64
+# trailing '='. Do not split on '=' and take $2: the key itself ends in '='.
+extract_private_key() {
+    awk '
+        /^[[:space:]]*PrivateKey[[:space:]]*=/ {
+            v = $0
+            sub(/^[^=]*=[[:space:]]*/, "", v)
+            sub(/[[:space:]]*#.*$/, "", v)
+            sub(/[[:space:]]+$/, "", v)
+            print v
+            exit
+        }
+    ' "$1"
+}
+
 interface_section() {
     # Canonicalize the [Interface] section so harmless differences in comment,
     # whitespace, spacing around '=', or line order do not look like a change:
@@ -227,12 +242,13 @@ done
 
 echo "== server private key =="
 private_key=""
+key_source=""
 if [[ -s $key_file ]]; then
     private_key=$(<"$key_file")
+    key_source=$key_file
 elif [[ -f $conf ]]; then
-    private_key=$(awk -F'=' '/^[[:space:]]*PrivateKey[[:space:]]*=/ {
-        v=$2; gsub(/[[:space:]]/, "", v); print v; exit
-    }' "$conf")
+    private_key=$(extract_private_key "$conf")
+    key_source=$conf
     if [[ -n $private_key ]]; then
         echo "adopting existing PrivateKey into $key_file"
         if (( ! dry_run )); then
@@ -249,8 +265,16 @@ if [[ -z $private_key ]]; then
         install -d -m 0700 "$wg_dir"
         ( umask 077; wg genkey > "$key_file" )
         private_key=$(<"$key_file")
+        key_source=$key_file
         echo "generated $key_file"
         echo "server public key: $(printf '%s' "$private_key" | wg pubkey)"
+    fi
+fi
+if [[ $private_key != '<generated>' ]]; then
+    if ! printf '%s' "$private_key" | wg pubkey >/dev/null 2>&1; then
+        echo "server private key from $key_source is not a valid WireGuard key; refusing to render $conf" >&2
+        echo "(check that it is 44 base64 characters and the trailing '=' was not lost)" >&2
+        exit 1
     fi
 fi
 
@@ -315,10 +339,16 @@ else
         fi
         if (( dry_run )); then
             if (( ! peer_only )); then
-                echo "--- interface section diff (existing -> rendered, secrets redacted) ---"
-                diff -u --label existing --label rendered \
+                if diff -q \
                     <(interface_section "$conf" | redact) \
-                    <(interface_section "$rendered" | redact) || true
+                    <(interface_section "$rendered" | redact) >/dev/null; then
+                    echo "interface differs only in PrivateKey (server key changed); wg-quick restart needed"
+                else
+                    echo "--- interface section diff (existing -> rendered, secrets redacted) ---"
+                    diff -u --label existing --label rendered \
+                        <(interface_section "$conf" | redact) \
+                        <(interface_section "$rendered" | redact) || true
+                fi
             fi
             echo "--- rendered config (secrets redacted) ---"
             redact "$rendered"
