@@ -160,8 +160,10 @@ Rules live in `prometheus/rules/homelab.rules.yml`; routing lives in
   reported for 5 minutes, so the service alerts may be blind
 - **BarkeepIngestFailed** / **BarkeepBackupFailed** (critical): a barkeep
   oneshot unit entered the failed state
+- **BarkeepServiceRunFailed** (critical): the latest ingest or backup attempt
+  failed, even while systemd is still retrying; clears on the next success
 - **BarkeepIngestMissed** / **BarkeepBackupMissed** (critical): no successful
-  ingest or backup in over 26 hours
+  ingest or backup in over 26 hours; stays silent until a run has been recorded
 - **BarkeepDataStale** (warning): newest loaded sales report is over 3 days old
 - **BarkeepPermissionsBroken** (critical): the barkeep service user lost read
   or execute access to its checkout

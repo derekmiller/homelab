@@ -13,6 +13,17 @@ groups:
           summary: "barkeep ingest service is failed"
           description: "barkeep-ingest.service has been in the failed state for 2 minutes on roadkill; check journalctl -u barkeep-ingest."
 
+      # Fires on the first failed attempt, while systemd is still auto-restarting
+      # the oneshot (the unit is not in the failed state until retries run out).
+      - alert: BarkeepServiceRunFailed
+        expr: barkeep_service_last_run_success{service=~"ingest|backup"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep {{ $labels.service }} run failed"
+          description: "The most recent {{ $labels.service }} run on roadkill failed; check journalctl -u barkeep-{{ $labels.service }}. The next successful run clears this alert."
+
       - alert: BarkeepBackupFailed
         expr: barkeep_unit_failed{unit="barkeep-backup.service"} == 1
         for: 2m
@@ -74,7 +85,7 @@ groups:
           severity: critical
         annotations:
           summary: "barkeep database container is unhealthy"
-          description: "The barkeep db container healthcheck has been failing for 2 minutes."
+          description: "The barkeep db container is not running or its healthcheck has been failing for 2 minutes."
 
       - alert: BarkeepMetricsMissing
         expr: absent(barkeep_health_last_run_timestamp_seconds)
