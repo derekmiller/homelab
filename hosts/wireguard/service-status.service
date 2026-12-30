@@ -1,0 +1,9 @@
+[Unit]
+Description=Write homelab service health metrics for node-exporter
+Documentation=file:/opt/homelab/hosts/wireguard/README.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash /opt/homelab/hosts/wireguard/service-status.sh
+NoNewPrivileges=true
+PrivateTmp=true

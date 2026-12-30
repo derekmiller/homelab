@@ -35,10 +35,10 @@ State lives in the `android-sms-gateway-db` volume, declared with that exact
 name rather than the project-prefixed default, so a project rename cannot
 orphan it.
 
-Then add the Pi-hole local DNS record
-`android-sms-gateway.roadkill.lan` → `192.168.0.231`. After editing
-`../caddy/Caddyfile` in the host directory, reload Caddy (it does not watch the
-file):
+The record `android-sms-gateway.roadkill.lan` → `192.168.0.231` is tracked in
+[`../../pihole/config/dns-hosts.txt`](../../pihole/config/dns-hosts.txt) and
+applied by `hosts/pihole/install.sh`. After editing `../caddy/Caddyfile` in the
+host directory, reload Caddy (it does not watch the file):
 
 ```bash
 cd /opt/homelab/hosts/roadkill

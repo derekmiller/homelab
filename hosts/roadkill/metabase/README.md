@@ -101,8 +101,10 @@ claim the `metabase` name on `edge`.
    ```
 
 4. Point DNS at the new name and deploy the Caddy changes from this repository.
-   Add `metabase.roadkill.lan -> 192.168.0.231` to Pi-hole's *Local DNS Records*,
-   then apply the new Caddy network alias and site block:
+   `metabase.roadkill.lan -> 192.168.0.231` is tracked in
+   [`../../pihole/config/dns-hosts.txt`](../../pihole/config/dns-hosts.txt) (deploy
+   the Pi-hole host with `cd ../pihole && sudo ./install.sh`), then apply the new
+   Caddy network alias and site block:
 
    ```bash
    cd /opt/homelab && git pull
@@ -113,8 +115,9 @@ claim the `metabase` name on `edge`.
 
    `docker compose up -d` is needed for the `aliases:` change in
    `compose.yaml`, and `caddy reload` is needed because the bind-mounted
-   Caddyfile is not watched. Remove the old `barkeep.roadkill.lan` Pi-hole
-   record once nothing still uses it.
+   Caddyfile is not watched. The old `barkeep.roadkill.lan` record has been
+   removed from `dns-hosts.txt`, so deploying the Pi-hole host clears it once
+   nothing still uses it.
 
 5. Verify `https://metabase.roadkill.lan`: existing users, dashboards, and data
    sources are present, and the barkeep database still reports `analytics` only.

@@ -7,8 +7,6 @@
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
-  external_labels:
-    host: roadkill
 
 alerting:
   alertmanagers:
@@ -30,12 +28,23 @@ scrape_configs:
       - targets:
           - alertmanager:9093
 
-  # Host metrics exporter on the backend network — Prometheus reaches it by
-  # Docker DNS, and nothing is published on the host or the LAN.
+  # Host metrics exporters. roadkill's runs in its own container on the backend
+  # network; the two Raspberry Pis run node-exporter natively and are scraped at
+  # their LAN addresses (each exporter is firewalled to roadkill's address).
   - job_name: node
     static_configs:
       - targets:
           - node-exporter:9100
+        labels:
+          host: roadkill
+      - targets:
+          - 192.168.0.2:9100
+        labels:
+          host: pihole
+      - targets:
+          - 192.168.0.3:9100
+        labels:
+          host: wireguard
 
   # Health endpoints when the app exposes one, through Caddy and TLS. Each of
   # these answers 2xx without authentication: Metabase /api/health, Open WebUI
@@ -71,6 +80,33 @@ scrape_configs:
       - targets:
           - https://hermes.roadkill.lan/
           - https://android-sms-gateway.roadkill.lan/
+      # Pi-hole's admin UI on its Pi, reached by IP so a DNS failure does not
+      # hide the web server's own state.
+      - targets:
+          - http://192.168.0.2/admin/
+        labels:
+          host: pihole
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Pi-hole's DNS answers, end to end: ask the Pi-hole host directly for a
+  # record it serves and require the expected address back. The pihole-FTL
+  # process can be "up" while DNS is not answering; this is the probe that
+  # notices.
+  - job_name: blackbox-dns
+    metrics_path: /probe
+    params:
+      module: [dns_lan]
+    static_configs:
+      - targets:
+          - 192.168.0.2:53
+        labels:
+          host: pihole
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

@@ -22,10 +22,12 @@ private-network stacks are noted in the table below.
 
 ## Names and TLS
 
-Every site name is an A record in Pi-hole's *Local DNS Records*, all pointing at
-192.168.0.231. Caddy uses `tls internal`, so each client needs Caddy's root
-certificate installed once — see the repository README. Without that step names
-resolve and browsers still warn.
+Every site name is an A record served by Pi-hole, all pointing at 192.168.0.231.
+The records are tracked in [`hosts/pihole/config/dns-hosts.txt`](../pihole/config/dns-hosts.txt)
+and applied on the Pi-hole host by `hosts/pihole/install.sh` — edit that file
+rather than the Pi-hole web UI. Caddy uses `tls internal`, so each client needs
+Caddy's root certificate installed once — see the repository README. Without
+that step names resolve and browsers still warn.
 
 Current sites:
 
@@ -39,9 +41,10 @@ Current sites:
 - `roadkill.lan` → redirect to `metabase.roadkill.lan`.
 
 To add a service: attach its container to the `edge` network (an external
-network in its own Compose file), add a site block to `caddy/Caddyfile`,
-**add the same name to Caddy's `aliases:` in `compose.yaml`** (see below), then
-reload:
+network in its own Compose file), add a site block to `caddy/Caddyfile`, **add
+the same name to Caddy's `aliases:` in `compose.yaml`** (see below), add its
+A record to [`../pihole/config/dns-hosts.txt`](../pihole/config/dns-hosts.txt)
+and deploy the pihole host (`cd ../pihole && sudo ./install.sh`), then reload:
 
 ```bash
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile

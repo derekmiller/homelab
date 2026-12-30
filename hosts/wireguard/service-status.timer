@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect homelab service health metrics every minute
+Documentation=file:/opt/homelab/hosts/wireguard/README.md
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Unit=service-status.service
+
+[Install]
+WantedBy=timers.target

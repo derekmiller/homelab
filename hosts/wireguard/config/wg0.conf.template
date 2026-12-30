@@ -1,0 +1,16 @@
+# Template for /etc/wireguard/wg0.conf on the wireguard Pi.
+#
+# hosts/wireguard/install.sh renders this file: __PRIVATE_KEY__ is replaced from
+# /etc/wireguard/wg0.key (root-only, adopted from the existing install on first
+# run), and each [peer] in config/peers.conf is appended as a [Peer] block with
+# its PresharedKey read from /etc/wireguard/peers/<name>.psk. Never edit the
+# rendered /etc/wireguard/wg0.conf by hand — change this template and the peer
+# list in the repo, then run install.sh.
+[Interface]
+Address = 10.8.0.1/24
+ListenPort = 51820
+PrivateKey = __PRIVATE_KEY__
+MTU = 1420
+
+PostUp   = iptables -A FORWARD -i %i -j ACCEPT; iptables -A FORWARD -o %i -j ACCEPT; iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE
+PostDown = iptables -D FORWARD -i %i -j ACCEPT; iptables -D FORWARD -o %i -j ACCEPT; iptables -t nat -D POSTROUTING -o eth0 -j MASQUERADE

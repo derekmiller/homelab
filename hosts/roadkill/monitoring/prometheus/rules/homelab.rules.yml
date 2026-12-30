@@ -41,8 +41,8 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "Host metrics are unavailable on roadkill"
-          description: "Prometheus cannot scrape node-exporter on roadkill; the host may be down or the exporter stopped."
+          summary: "Host metrics are unavailable on {{ $labels.host }}"
+          description: "Prometheus cannot scrape node-exporter on {{ $labels.host }} ({{ $labels.instance }}); the host may be down or the exporter stopped."
 
   - name: host
     rules:
@@ -97,6 +97,37 @@ groups:
         annotations:
           summary: "High load on {{ $labels.instance }}"
           description: "5-minute load average is above twice the CPU count ({{ $value | printf \"%.2f\" }}) for 15 minutes."
+
+  - name: services
+    rules:
+      # Unit health comes from each native host's service-status.timer via
+      # node-exporter's textfile collector.
+      - alert: PiholeDown
+        expr: homelab_unit_active{unit="pihole-FTL.service"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pi-hole is not running on {{ $labels.host }}"
+          description: "systemd unit pihole-FTL.service on {{ $labels.host }} ({{ $labels.instance }}) has not been active for 2 minutes; LAN DNS may be failing."
+
+      - alert: WireguardDown
+        expr: homelab_unit_active{unit="wg-quick@wg0.service"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "WireGuard is not running on {{ $labels.host }}"
+          description: "systemd unit wg-quick@wg0.service on {{ $labels.host }} ({{ $labels.instance }}) has not been active for 2 minutes; remote VPN access is down."
+
+      - alert: ServiceStatusStale
+        expr: time() - homelab_status_last_run_timestamp_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Service status metrics are stale on {{ $labels.host }}"
+          description: "service-status.timer on {{ $labels.host }} has not written metrics for more than 5 minutes; PiholeDown and WireguardDown alerts may be blind."
 
   - name: monitoring
     rules:

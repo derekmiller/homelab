@@ -29,3 +29,19 @@ modules:
       valid_status_codes: [200, 201, 204, 301, 302, 307, 308, 401, 403, 404]
       tls_config:
         ca_file: /etc/ssl/homelab/bundle.pem
+
+  # Ask a DNS server directly for a record Pi-hole serves (its own dns.hosts)
+  # and require the known address back. NXDOMAIN, a different answer, or a
+  # timeout fails the probe.
+  dns_lan:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: roadkill.lan
+      query_type: A
+      preferred_ip_protocol: ip4
+      transport_protocol: udp
+      valid_rcodes: [NOERROR]
+      validate_answer_rrs:
+        fail_if_none_matches_regexp:
+          - '^192\.168\.0\.231$'

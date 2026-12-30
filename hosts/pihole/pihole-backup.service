@@ -1,0 +1,21 @@
+[Unit]
+Description=Back up Pi-hole configuration and gravity database
+Documentation=file:/opt/homelab/hosts/pihole/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+SyslogIdentifier=pihole-backup
+WorkingDirectory=/opt/homelab/hosts/pihole
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# The archive holds the admin password hash, TLS files, and gravity DB, so
+# systemd creates /var/lib/pihole-backup root-owned, mode 0700.
+StateDirectory=pihole-backup
+StateDirectoryMode=0700
+# Optional overrides: PIHOLE_BACKUP_KEEP, PIHOLE_BACKUP_REMOTE.
+EnvironmentFile=-/etc/pihole/backup.env
+ExecStart=/usr/bin/env bash /opt/homelab/hosts/pihole/backup.sh
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true

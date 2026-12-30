@@ -13,6 +13,9 @@ hosts/roadkill/pki/bundle.pem
 .env.*
 !.env.example
 
+# Native host secrets: WireGuard preshared keys stay root-only on the Pi.
+*.psk
+
 # Caddy internal CA private key — never commit
 *.key
 root.key

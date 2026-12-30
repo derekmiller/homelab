@@ -35,8 +35,9 @@ the tracked `config.yaml` in this directory, and then starts the gateway with
 the Webapp enabled at `https://hermes.roadkill.lan`. The seed is copied once
 only; later settings live in the volume and win.
 
-Then add the Pi-hole local DNS record `hermes.roadkill.lan` → `192.168.0.231`,
-and pick a model from Open WebUI:
+The record `hermes.roadkill.lan` → `192.168.0.231` is tracked in
+[`../../pihole/config/dns-hosts.txt`](../../pihole/config/dns-hosts.txt) and
+applied by `hosts/pihole/install.sh`. Then pick a model from Open WebUI:
 
 ```bash
 docker compose exec hermes hermes model

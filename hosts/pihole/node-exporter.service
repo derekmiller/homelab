@@ -1,0 +1,26 @@
+[Unit]
+Description=Prometheus node-exporter
+Documentation=file:/opt/homelab/hosts/pihole/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/node_exporter \
+    --web.listen-address=:9100 \
+    --collector.textfile.directory=/var/lib/node-exporter/textfile \
+    --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run)($$|/)
+# Only roadkill's Prometheus may reach the exporter. Incoming connections from
+# the Prometheus container are NATed to roadkill's LAN address.
+IPAddressAllow=192.168.0.231
+IPAddressDeny=any
+DynamicUser=yes
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
