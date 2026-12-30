@@ -55,8 +55,20 @@ hosts/
       compose.yaml
       .env.example     # copy to .env and fill in the password
       README.md
+    monitoring/        # Prometheus + Grafana + Alertmanager, host and site probes
+      compose.yaml
+      prometheus/      # scrape config and alert rules
+      alertmanager/    # routes alerts to the ntfy bridge
+      ntfy-bridge/     # formats Alertmanager webhooks for ntfy
+      grafana/         # provisioned datasources and dashboards
+      blackbox/        # HTTP probe modules, trusting Caddy's CA
+      .env.example     # copy to .env and fill in Grafana login and ntfy topic
+      backup.sh
+      grafana-backup.service
+      grafana-backup.timer
+      README.md
 scripts/
-  check.sh             # validate every Caddyfile and Compose file, start nothing
+  check.sh             # validate every Caddyfile, Compose file, and monitoring config, start nothing
 ```
 
 ## Adding a host
@@ -95,9 +107,9 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 
 This root Compose project is Caddy; the `tinfoil` stack uses its own
 `compose.tinfoil.yaml`. Each app stack (`metabase/`, `openwebui/`, `n8n/`,
-`hermes/`, `postgres-mcp/`, `android-sms-gateway/`) is a separate Compose
-project and is updated from its own directory after the pull, as documented in
-its README.
+`hermes/`, `postgres-mcp/`, `android-sms-gateway/`, `monitoring/`) is a separate
+Compose project and is updated from its own directory after the pull, as
+documented in its README.
 
 ## Moving from an ad-hoc `/opt/edge`
 
@@ -126,9 +138,11 @@ still `edge_caddy_data` — a different name means a different CA.
 ./scripts/check.sh
 ```
 
-It renders each Compose file and runs `caddy validate` against each Caddyfile in
-the same image the host uses. A broken Caddyfile takes down every site at once,
-so this runs in CI on every push as well.
+It renders each Compose file, runs `caddy validate` against each Caddyfile in
+the same image the host uses, and checks the monitoring Prometheus rules,
+Alertmanager config, blackbox config, dashboards, and ntfy bridge. A broken
+Caddyfile takes down every site at once, so this runs in CI on every push as
+well.
 
 ## Dependency updates
 
@@ -140,7 +154,8 @@ third-party app is installed on this repository.
 
 It manages every `image:` tag here: Caddy, the Tinfoil proxy, Metabase with its
 Postgres, Open WebUI, n8n with its Postgres, Hermes Agent, Postgres MCP Pro,
-and the android-sms-gateway server and MariaDB images.
+the android-sms-gateway server and MariaDB images, and the monitoring stack's
+Prometheus, Grafana, Alertmanager, exporters, and ntfy bridge Python image.
 
 **GitHub Action versions are not managed.** Bumping one means editing
 `.github/workflows`, which requires the Workflows permission on `RENOVATE_TOKEN`
@@ -165,9 +180,10 @@ without repository activity**. If PRs stop arriving, run
 
 **A merged PR is not a deployment.** Nothing restarts. `hosts/roadkill` still
 needs `git pull && docker compose up -d` for Caddy, and each app stack
-(`metabase/`, `openwebui/`, `n8n/`, `hermes/`, `android-sms-gateway/`) needs its own `up -d`
-from its own directory. That is deliberate: `edge_caddy_data` holds the LAN's
-local CA, so a proxy restart is never incidental.
+(`metabase/`, `openwebui/`, `n8n/`, `hermes/`, `android-sms-gateway/`,
+`monitoring/`) needs its own `up -d` from its own directory. That is deliberate:
+`edge_caddy_data` holds the LAN's local CA, so a proxy restart is never
+incidental.
 
 Release age, priority, and labels:
 
@@ -203,6 +219,13 @@ Release age, priority, and labels:
   the server migrates its schema on start, and a MariaDB major bump can migrate
   the datastore itself. Take a manual backup before merging either, per
   [`hosts/roadkill/android-sms-gateway/README.md`](hosts/roadkill/android-sms-gateway/README.md).
+- **Grafana** carries `needs-backup` and `manual-upgrade`: it migrates its
+  SQLite database in place on start and cannot be downgraded. Take a manual
+  backup before merging one, per
+  [`hosts/roadkill/monitoring/README.md`](hosts/roadkill/monitoring/README.md#backups).
+- **Prometheus** carries `manual-upgrade` on major versions: storage format or
+  flag defaults can change between majors. Metric history is disposable, so no
+  backup is needed; minor and patch releases are routine.
 
 A Caddy bump is the one update with a real safety net: `scripts/check.sh` runs
 `caddy validate` against the image the compose file pins, so CI checks the

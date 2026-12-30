@@ -18,6 +18,7 @@ private-network stacks are noted in the table below.
 | `hermes`        | `hermes/compose.yaml` | `hermes:9120` over `edge`  |
 | `postgres-mcp`  | `postgres-mcp/compose.yaml` | `127.0.0.1:8765`; `barkeep-mcp` |
 | `android-sms-gateway` | `android-sms-gateway/compose.yaml` | `android-sms-gateway:3000` over `edge` |
+| `monitoring`    | `monitoring/compose.yaml` | `grafana:3000` over `edge`; exporters internal |
 
 ## Names and TLS
 
@@ -34,6 +35,7 @@ Current sites:
 - `openwebui.roadkill.lan` → `openwebui:8080`, the stack in `openwebui/`.
 - `android-sms-gateway.roadkill.lan` → `android-sms-gateway:3000`, the stack
   in `android-sms-gateway/`.
+- `grafana.roadkill.lan` → `grafana:3000`, the monitoring UI in `monitoring/`.
 - `roadkill.lan` → redirect to `metabase.roadkill.lan`.
 
 To add a service: attach its container to the `edge` network (an external
@@ -127,8 +129,9 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 This root Compose project starts Caddy only. The application stacks in
-`metabase/`, `openwebui/`, `n8n/`, `hermes/`, `postgres-mcp/`, and `android-sms-gateway/` are
-separate Compose projects; update each from its own directory per its README.
+`metabase/`, `openwebui/`, `n8n/`, `hermes/`, `postgres-mcp/`,
+`android-sms-gateway/`, and `monitoring/` are separate Compose projects; update
+each from its own directory per its README.
 
 Run `../../scripts/check.sh` first; CI runs the same script on every push.
 
@@ -163,6 +166,17 @@ Postgres is what limits it to the `analytics` schema. It has its own README with
 the security model, first-start, Open WebUI connector setup, verification,
 upgrade, and password-rotation steps:
 [`postgres-mcp/README.md`](postgres-mcp/README.md).
+
+## Monitoring
+
+`monitoring/` is Prometheus + Grafana + Alertmanager, with node-exporter for
+host metrics and blackbox-exporter probing every public site through Caddy.
+Grafana is the only exposed UI (`https://grafana.roadkill.lan`); Prometheus,
+Alertmanager, the exporters, and the ntfy bridge publish no ports. Alerts go to
+an ntfy topic through a small webhook bridge. First start (including
+`pki/make-bundle.sh`), dashboards, alert rules, backups, and upgrades are in
+[`monitoring/README.md`](monitoring/README.md). The backups run as
+`grafana-backup.timer` in that directory.
 
 ## Hermes Agent
 

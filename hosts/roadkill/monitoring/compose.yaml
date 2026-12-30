@@ -1,0 +1,176 @@
+# Monitoring: Prometheus + Grafana + Alertmanager, blackbox HTTP probes of
+# every public site, and host metrics from node-exporter.
+#
+#   cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
+#   cd /opt/homelab/hosts/roadkill/monitoring
+#   cp .env.example .env    # fill in the Grafana login and ntfy target, see README
+#   docker compose up -d
+#
+# Only Grafana is reachable from the LAN, through Caddy as
+# `grafana:3000` over the shared `edge` network. Prometheus, Alertmanager,
+# node-exporter, blackbox-exporter, and the ntfy bridge publish no ports.
+name: monitoring
+
+services:
+  prometheus:
+    # Pinned: a new Prometheus can change storage or flag defaults, and this
+    # holds the metric history every dashboard reads. Bump deliberately — see
+    # README.md.
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Metrics history is a convenience, not source of truth. Keep a month or
+      # 2 GB, whichever comes first, so a runaway series cannot fill the disk.
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - alertmanager
+      - node-exporter
+      - blackbox-exporter
+    networks:
+      - backend
+
+  alertmanager:
+    # Pinned: alert routing is what wakes the phone up; do not let a routine
+    # pull change its config schema or receiver behaviour.
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    depends_on:
+      - ntfy-bridge
+    networks:
+      - backend
+
+  ntfy-bridge:
+    # Alertmanager has no native ntfy receiver: its webhook payload is its own
+    # JSON schema, which ntfy would show verbatim on the phone. This small
+    # standard-library Python service turns that payload into a readable
+    # title/body and publishes it to ntfy, keeping the topic and token in .env.
+    image: python:3.14.11-alpine3.24
+    restart: unless-stopped
+    command: ["python", "-u", "/app/server.py"]
+    environment:
+      NTFY_URL: ${NTFY_URL:-https://ntfy.sh}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+    volumes:
+      - ./ntfy-bridge/server.py:/app/server.py:ro
+    networks:
+      - backend
+
+  grafana:
+    # Pinned: Grafana migrates its SQLite database in place on first start, and
+    # there is no downgrade short of restoring a backup. `needs-backup` and
+    # `manual-upgrade` in renovate.json. Bump deliberately — see README.md.
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
+      # From the gitignored `.env`; empty here fails login rather than opening
+      # the UI, and sign-up/anonymous access are off below.
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SERVER_ROOT_URL: https://grafana.roadkill.lan/
+      GF_SERVER_DOMAIN: grafana.roadkill.lan
+      # No usage analytics, update checks, or news feed leave the LAN.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Do not try to preinstall plugins or let the UI install them; nothing
+      # here needs a Grafana plugin, and fetching from grafana.com is needless
+      # network traffic.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PLUGIN_ADMIN_ENABLED: "false"
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: America/Phoenix
+      TZ: America/Phoenix
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - alertmanager
+    networks:
+      - backend
+      - edge
+
+  node-exporter:
+    # Host metrics. Host networking is what makes interface/disk/CPU figures
+    # describe the machine rather than the container; the listener is bound to
+    # the monitoring network's gateway address instead of 0.0.0.0 so only
+    # containers on `backend` can reach it — nothing on the LAN can.
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      # Do not count Docker overlay mounts or kernel pseudo-filesystems toward
+      # disk space alerts; the real filesystems are the host mounts.
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($$|/)
+      - --web.listen-address=172.30.250.1:9100
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host:ro,rslave
+    # Deliberately no `networks:` entry: host networking and a Compose network
+    # are mutually exclusive. It does not need to join `backend` — the bridge
+    # already exists because Prometheus and the other services use it, and
+    # binding its gateway address is enough.
+
+  blackbox-exporter:
+    # Probes the public path a browser takes: name -> Caddy alias -> app. It
+    # joins `edge` so `*.roadkill.lan` resolves to Caddy's container, and mounts
+    # pki/bundle.pem so it trusts Caddy's internal CA (same requirement as
+    # Open WebUI/n8n/Hermes; run `../pki/make-bundle.sh` before first start).
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+      - ../pki/bundle.pem:/etc/ssl/homelab/bundle.pem:ro
+    networks:
+      - backend
+      - edge
+
+volumes:
+  prometheus-data:
+    # Explicit names, like every other stack here: a project rename must not
+    # orphan the history or Grafana's users/dashboards into an empty volume.
+    name: monitoring-prometheus-data
+  alertmanager-data:
+    name: monitoring-alertmanager-data
+  grafana-data:
+    name: monitoring-grafana-data
+
+networks:
+  backend:
+    # Fixed subnet on purpose: node-exporter runs with host networking and binds
+    # 172.30.250.1:9100 — this bridge's gateway address — so Prometheus can
+    # scrape it without publishing a port on the LAN. If `docker compose up`
+    # reports a subnet overlap, pick another unused /24 here and update the
+    # node-exporter listen address and Prometheus `node` target together.
+    name: monitoring-backend
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
+  edge:
+    external: true
+    name: edge

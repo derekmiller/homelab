@@ -1,0 +1,17 @@
+[Unit]
+Description=Daily Grafana data backup
+Documentation=file:/opt/homelab/hosts/roadkill/monitoring/README.md
+
+[Timer]
+# 04:10, after the Metabase backup at 04:05 and the other nightly jobs. The
+# backup stops Grafana for a few seconds, so it runs while nobody is looking at
+# dashboards.
+OnCalendar=*-*-* 04:10:00
+RandomizedDelaySec=15min
+# A host that was off at 04:10 still gets a snapshot on next boot. It is a
+# snapshot, not a delta, so running late is fine.
+Persistent=true
+Unit=grafana-backup.service
+
+[Install]
+WantedBy=timers.target

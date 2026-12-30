@@ -1,0 +1,31 @@
+# Test definitions for the probes Prometheus runs via blackbox-exporter.
+#
+# Both HTTP modules verify TLS against pki/bundle.pem: Caddy serves every
+# `.lan` site with its internal CA, which is not in the container's system
+# trust store. Without ca_file every probe fails with
+# "unable to get local issuer certificate" while the site is perfectly healthy.
+
+modules:
+  # Expected 2xx — used for documented health endpoints.
+  http_2xx:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      preferred_ip_protocol: ipv4
+      follow_redirects: true
+      tls_config:
+        ca_file: /etc/ssl/homelab/bundle.pem
+
+  # Any HTTP response except a server error — used for apps whose root URL is
+  # behind a login (401 credentials required) or redirects to one.
+  http_reachable:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      preferred_ip_protocol: ipv4
+      follow_redirects: true
+      valid_status_codes: [200, 201, 204, 301, 302, 307, 308, 401, 403, 404]
+      tls_config:
+        ca_file: /etc/ssl/homelab/bundle.pem

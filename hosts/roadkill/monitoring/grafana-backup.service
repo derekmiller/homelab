@@ -1,0 +1,22 @@
+[Unit]
+Description=Back up the Grafana data volume
+Documentation=file:/opt/homelab/hosts/roadkill/monitoring/README.md
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+SyslogIdentifier=grafana-backup
+WorkingDirectory=/opt/homelab/hosts/roadkill/monitoring
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin
+# systemd creates /var/lib/grafana-backup owned by root, mode 0700: the
+# archive contains Grafana users and API keys, so it is not world-readable.
+StateDirectory=grafana-backup
+StateDirectoryMode=0700
+# Optional overrides: GRAFANA_BACKUP_KEEP, GRAFANA_BACKUP_REMOTE.
+EnvironmentFile=-/etc/grafana/backup.env
+ExecStart=/usr/bin/env bash /opt/homelab/hosts/roadkill/monitoring/backup.sh
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true

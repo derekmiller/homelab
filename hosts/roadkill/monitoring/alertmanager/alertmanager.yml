@@ -1,0 +1,27 @@
+# Alert routing: every alert goes to the ntfy bridge, which formats it for the
+# phone and publishes to the topic/token from .env. No secrets live here.
+#
+# Check changes with amtool against the pinned Alertmanager image:
+#   docker run --rm --entrypoint amtool \
+#     -v "$PWD/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro" \
+#     prom/alertmanager:v0.35.1 check-config /etc/alertmanager/alertmanager.yml
+# (scripts/check.sh does the same in CI.)
+route:
+  receiver: ntfy
+  group_by: ["alertname", "instance"]
+  group_wait: 30s
+  group_interval: 5m
+  # A still-firing alert re-notifies every four hours; critical ones hourly so
+  # a disk filling up is not left for a morning. Resolved notices ride along.
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity="critical"
+      receiver: ntfy
+      repeat_interval: 1h
+
+receivers:
+  - name: ntfy
+    webhook_configs:
+      - url: http://ntfy-bridge:8080/alert
+        send_resolved: true
