@@ -85,6 +85,19 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/android-sms-gateway/server", "mariadb"],
       "labels": ["needs-backup", "manual-upgrade"]
+    },
+    {
+      "description": "Grafana stores users, API keys, and annotations in SQLite and migrates it in place on start. Back up first, per hosts/roadkill/monitoring/README.md.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["grafana/grafana"],
+      "labels": ["needs-backup", "manual-upgrade"]
+    },
+    {
+      "description": "Prometheus major versions can change storage format or flag defaults. Metric history is disposable, so only majors need a manual upgrade; minor and patch releases are routine, per hosts/roadkill/monitoring/README.md.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["prom/prometheus"],
+      "matchUpdateTypes": ["major"],
+      "labels": ["manual-upgrade"]
     }
   ]
 }

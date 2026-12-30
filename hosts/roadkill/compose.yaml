@@ -37,6 +37,7 @@ services:
         # that is missing here silently keeps the broken path.
         aliases:
           - android-sms-gateway.roadkill.lan
+          - grafana.roadkill.lan
           - hermes.roadkill.lan
           - metabase.roadkill.lan
           - n8n.roadkill.lan

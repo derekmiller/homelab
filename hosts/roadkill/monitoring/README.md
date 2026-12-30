@@ -1,0 +1,217 @@
+# monitoring
+
+Prometheus, Grafana, Alertmanager, node-exporter, and blackbox-exporter: one
+Compose project watching every public site on roadkill for up/down and
+collecting host metrics, with alerts pushed to **ntfy** on the phone.
+
+It is its own project (`name: monitoring`) and publishes no ports. Grafana is
+the only UI, reached through Caddy as `grafana:3000` over the shared `edge`
+network at `https://grafana.roadkill.lan`. Prometheus, Alertmanager, the
+exporters, and the ntfy bridge stay on the private `backend` network.
+
+## What it watches
+
+| Source | What it checks |
+| ------ | -------------- |
+| `blackbox-http` | `https://metabase.roadkill.lan/api/health`, `https://openwebui.roadkill.lan/health`, `https://n8n.roadkill.lan/healthz`, `https://roadkill.lan/` — expects 2xx through Caddy |
+| `blackbox-web` | `https://hermes.roadkill.lan/`, `https://android-sms-gateway.roadkill.lan/` — expects any non-5xx response (login redirect/401 counts as up) |
+| `node` | host CPU, memory, load, filesystems, network interfaces, uptime |
+| `prometheus`, `alertmanager` | self-monitoring (rule failures, failed notifications, rejected config) |
+
+Probes take the same path a browser does: name → Caddy network alias → app, so
+a broken Caddy site or certificate is caught as a failure, not just a dead
+container. `blackbox-exporter` joins `edge` so `*.roadkill.lan` resolves to
+Caddy instead of hanging on the host's LAN IP, and mounts `../pki/bundle.pem`
+so it trusts Caddy's internal CA. **Run `../pki/make-bundle.sh` before the
+first `up -d`**, exactly like Open WebUI, n8n, and Hermes.
+
+## First start
+
+```bash
+cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
+cd /opt/homelab/hosts/roadkill/monitoring
+cp .env.example .env
+# Edit .env: Grafana admin password, NTFY_URL, NTFY_TOPIC (and NTFY_TOKEN if
+# the topic is protected). Generate with `openssl rand -hex 24` / `-hex 16`.
+chmod 600 .env
+docker compose up -d
+docker compose ps
+```
+
+`.env` is gitignored and must never be committed. The compose project renders
+without it (CI's `check.sh` relies on that), but Grafana cannot log in with an
+empty admin password and the bridge cannot publish without `NTFY_TOPIC`.
+
+Then finish the plumbing on the host:
+
+1. Add the Pi-hole *Local DNS Record* `grafana.roadkill.lan → 192.168.0.231`.
+2. The Caddy site and its network alias live in `../caddy/Caddyfile` and
+   `../compose.yaml`. Pulling those changes needs Caddy recreated for the
+   alias, then a reload for the Caddyfile:
+
+   ```bash
+   cd /opt/homelab/hosts/roadkill
+   docker compose up -d
+   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+   ```
+
+   `docker compose up -d` recreates Caddy without touching `edge_caddy_data`,
+   so the LAN CA is preserved — never use `down -v`.
+
+3. Open `https://grafana.roadkill.lan` and sign in with `GF_SECURITY_ADMIN_USER`
+   / `GF_SECURITY_ADMIN_PASSWORD`. Sign-up and anonymous access are disabled.
+
+### Fixed subnet for host metrics
+
+`node-exporter` uses `network_mode: host` to see the machine's real interfaces
+and filesystems, but it must not expose port 9100 on the LAN. The `backend`
+network is pinned to `172.30.250.0/24` and node-exporter binds
+`172.30.250.1:9100` — the bridge gateway — so only containers on that network
+can reach it; Prometheus scrapes that address as the `node` target.
+
+If `docker compose up -d` fails with a subnet overlap, choose another unused
+`/24` (check `ip route` and `docker network ls`) and update **both** the
+`backend` subnet in `compose.yaml` and the `node` target in
+`prometheus/prometheus.yml`, plus the node-exporter listen address.
+
+## Alerts and ntfy
+
+Rules live in `prometheus/rules/homelab.rules.yml`; routing lives in
+`alertmanager/alertmanager.yml`. Alerts fire for:
+
+- **SiteDown** (critical): any blackbox probe failing for 3 minutes
+- **SiteSlow** (warning): probe over 5s for 10 minutes
+- **TargetDown** / **HostDown** (critical): Prometheus cannot scrape a target
+  or node-exporter
+- **DiskSpaceLow** (warning, under 15% free) and **DiskSpaceCritical**
+  (critical, under 5%)
+- **MemoryPressure** (warning, under 10% available) and **HighLoad** (warning,
+  load average above 2× CPU count for 15 minutes)
+- **PrometheusRuleEvaluationFailures**, **AlertmanagerNotificationsFailing**,
+  **AlertmanagerConfigReloadFailed** (warning): the monitoring stack itself is
+  unhealthy
+
+Alertmanager has no built-in ntfy receiver, so a small standard-library Python
+bridge (`ntfy-bridge/server.py`, pinned `python` image) receives its webhook
+POST, formats the alerts into a readable title/body, and publishes to ntfy with
+priority 5 for critical and 3 for warning (2 when resolved). The topic and
+optional bearer token stay in `.env`. **On public ntfy.sh the topic name is the
+only secret**, so use a long random one and subscribe to it in the ntfy app.
+
+Test delivery without stopping a service:
+
+```bash
+cd /opt/homelab/hosts/roadkill/monitoring
+docker compose exec alertmanager amtool alert add \
+  --alertmanager.url=http://127.0.0.1:9093 \
+  alertname=TestAlert severity=warning \
+  --annotation=summary="Test alert from roadkill"
+```
+
+A notification should arrive within ~30 seconds (the group wait). Expire or
+remove the test alert through Grafana's Alertmanager page to see the "resolved"
+notice arrive as well.
+
+To change rules: edit the file, validate with `../../scripts/check.sh`, deploy
+on the host, then reload Prometheus:
+
+```bash
+cd /opt/homelab
+git pull
+cd hosts/roadkill/monitoring
+docker compose exec prometheus promtool check config /etc/prometheus/prometheus.yml
+docker compose kill -s HUP prometheus   # Prometheus reloads config and rules on SIGHUP
+```
+
+## Dashboards
+
+Grafana provisions its datasources and dashboards from this repo at start:
+
+- `grafana/provisioning/datasources/datasources.yml` — Prometheus (default) and
+  Alertmanager
+- `grafana/provisioning/dashboards/dashboards.yml` — loads every JSON in
+  `grafana/dashboards/` into the **Homelab** folder every 30 seconds
+- `grafana/dashboards/homelab-overview.json` — site up/down tiles and history,
+  probe response time, CPU/memory/disk/load/network, host uptime, scrape
+  targets
+
+UI edits are not written back to the volume (`allowUiUpdates: false`):
+dashboards are source of truth in the repo. Change the JSON, commit, pull on
+the host — Grafana picks it up within 30 seconds. Provisioning file changes
+need `docker compose restart grafana`.
+
+To add a site to the probes, add its URL to the appropriate `static_configs`
+list in `prometheus/prometheus.yml` (use `blackbox-http` with an
+unauthenticated health endpoint, or `blackbox-web` for a root URL behind login),
+add the Caddy site and alias as usual, and reload Prometheus.
+
+## Backups
+
+`grafana-data` holds users, API keys, annotations, and `grafana.db`; the
+dashboard and datasource definitions are already in this repo. The nightly
+`grafana-backup.timer` stops Grafana for a few seconds at 04:10, archives the
+volume to `/var/lib/grafana-backup` (root-only), verifies the archive contains
+`grafana.db`, restarts Grafana, and keeps 14 days. Prometheus's TSDB and
+Alertmanager's silence state are not backed up: metric history is disposable
+and silences are short-lived.
+
+Install the units once:
+
+```bash
+sudo cp /opt/homelab/hosts/roadkill/monitoring/grafana-backup.service \
+        /opt/homelab/hosts/roadkill/monitoring/grafana-backup.timer \
+        /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now grafana-backup.timer
+systemctl list-timers grafana-backup.timer
+sudo systemctl start grafana-backup     # once, now
+```
+
+Run a backup with `sudo systemctl start grafana-backup`, or as root with
+`sudo ./backup.sh`. The default directory is root-only, so a plain `./backup.sh`
+as your normal user fails on `mkdir`, same as the other stacks.
+
+To restore Grafana after a failed upgrade, revert the image tag in
+`compose.yaml` first, then replace the volume from the newest archive:
+
+```bash
+cd /opt/homelab/hosts/roadkill/monitoring
+archive="$(sudo find /var/lib/grafana-backup -maxdepth 1 -name 'grafana-*.tgz' \
+  -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+echo "$archive"
+
+docker compose down
+docker volume rm monitoring-grafana-data
+docker volume create monitoring-grafana-data
+docker run --rm -v monitoring-grafana-data:/data -v "$archive":/archive.tgz:ro alpine:3.24 \
+  tar xzf /archive.tgz -C /data
+docker compose up -d
+```
+
+The volume is recreated with its explicit name; plain `docker compose down`
+(no `-v`) never removes it.
+
+## Upgrading
+
+All images are pinned. Renovate opens PRs; nothing updates on its own.
+
+- **Grafana** (`needs-backup`, `manual-upgrade`): migrates `grafana.db` in
+  place on first start and cannot be downgraded. Take a backup through the
+  systemd timer, read the release notes, then merge/pull and `docker compose up -d`.
+- **Prometheus** (`manual-upgrade` on major versions): storage format or flag
+  defaults can change between majors; minor/patch releases are routine. The
+  TSDB is metric history only — no backup needed, but expect a gap if a major
+  migration fails.
+- **Alertmanager, node-exporter, blackbox-exporter, ntfy-bridge Python**: routine
+  PRs; review and deploy from this directory after pulling.
+
+A merged PR is not a deployment: pull on the host and run
+`docker compose up -d` here after `../../scripts/check.sh` passes.
+
+## Known limitation
+
+Monitoring runs on roadkill, so it cannot alert you when roadkill itself — or
+the whole LAN, or the internet path that carries the ntfy publish — is down. If
+host-down alerts matter, add an external dead-man's-switch check from another
+machine (the PC or a hosted heartbeat service). Everything else (a particular
+service, Caddy, disk filling, memory pressure) is covered.

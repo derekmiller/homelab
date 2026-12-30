@@ -55,6 +55,13 @@ android-sms-gateway.roadkill.lan {
 	reverse_proxy android-sms-gateway:3000
 }
 
+# Grafana. Prometheus, Alertmanager, and the exporters are internal-only; this
+# is the single monitoring UI, behind its own login.
+grafana.roadkill.lan {
+	tls internal
+	reverse_proxy grafana:3000
+}
+
 # The bare host name is the machine, not an app. Send it to the first real
 # service; replace this with a landing page once there are several.
 roadkill.lan {

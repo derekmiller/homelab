@@ -1,0 +1,128 @@
+# Rules evaluated by Prometheus. Alertmanager fans the fires out to ntfy.
+#
+# Keep alerts few and actionable: a phone that buzzes for noise gets silenced,
+# and then the real one is missed. scripts/check.sh validates this file with
+# the pinned Prometheus image's promtool.
+groups:
+  - name: sites
+    rules:
+      - alert: SiteDown
+        expr: probe_success == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} is down"
+          description: "The blackbox probe of {{ $labels.instance }} has failed for 3 minutes (job {{ $labels.job }})."
+
+      - alert: SiteSlow
+        expr: probe_duration_seconds > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} is slow"
+          description: "Probe of {{ $labels.instance }} has taken more than 5s for 10 minutes."
+
+  - name: targets
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus cannot scrape {{ $labels.job }} ({{ $labels.instance }})"
+          description: "The scrape target {{ $labels.instance }} in job {{ $labels.job }} has been unreachable for 2 minutes."
+
+      - alert: HostDown
+        expr: up{job="node"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host metrics are unavailable on roadkill"
+          description: "Prometheus cannot scrape node-exporter on roadkill; the host may be down or the exporter stopped."
+
+  - name: host
+    rules:
+      # Real filesystems only: tmpfs and Docker overlay mounts are excluded.
+      # 15% gives time to act; 5% means an app is about to start failing writes.
+      - alert: DiskSpaceLow
+        expr: |
+          max by (instance, mountpoint) (
+            node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|autofs"}
+            /
+            node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|autofs"}
+          ) < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk space low on {{ $labels.mountpoint }} ({{ $labels.instance }})"
+          description: "{{ $labels.mountpoint }} has less than 15% free (currently {{ $value | humanizePercentage }})."
+
+      - alert: DiskSpaceCritical
+        expr: |
+          max by (instance, mountpoint) (
+            node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|autofs"}
+            /
+            node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|autofs"}
+          ) < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk almost full on {{ $labels.mountpoint }} ({{ $labels.instance }})"
+          description: "{{ $labels.mountpoint }} has less than 5% free (currently {{ $value | humanizePercentage }})."
+
+      - alert: MemoryPressure
+        expr: |
+          (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory pressure on {{ $labels.instance }}"
+          description: "Less than 10% of memory is available ({{ $value | humanizePercentage }} used)."
+
+      - alert: HighLoad
+        expr: |
+          node_load5 > on(instance) (
+            count by (instance) (node_cpu_seconds_total{mode="idle"}) * 2
+          )
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High load on {{ $labels.instance }}"
+          description: "5-minute load average is above twice the CPU count ({{ $value | printf \"%.2f\" }}) for 15 minutes."
+
+  - name: monitoring
+    rules:
+      - alert: PrometheusRuleEvaluationFailures
+        expr: increase(prometheus_rule_evaluation_failures_total[10m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus rule evaluation is failing"
+          description: "Prometheus reported rule evaluation failures in the last 10 minutes; alerts may not fire."
+
+      - alert: AlertmanagerNotificationsFailing
+        expr: increase(alertmanager_notifications_failed_total[15m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alertmanager cannot deliver notifications"
+          description: "Alertmanager has failed to deliver notifications for 15 minutes — check the ntfy bridge and topic settings."
+
+      - alert: AlertmanagerConfigReloadFailed
+        expr: alertmanager_config_last_reload_successful == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alertmanager rejected its config"
+          description: "The last Alertmanager config reload failed; alerts may be routed with old settings or not at all."

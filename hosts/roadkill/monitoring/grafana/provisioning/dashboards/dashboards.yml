@@ -1,0 +1,15 @@
+# Load every dashboard JSON under /var/lib/grafana/dashboards (mounted from
+# ./dashboards). UI edits are not saved back into the volume: change the JSON
+# in the repo and Grafana picks it up within updateIntervalSeconds.
+apiVersion: 1
+
+providers:
+  - name: homelab
+    orgId: 1
+    folder: Homelab
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
