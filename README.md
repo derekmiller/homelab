@@ -132,6 +132,13 @@ This root Compose project is Caddy; the `tinfoil` stack uses its own
 Compose project and is updated from its own directory after the pull, as
 documented in its README.
 
+Unlike Caddy's directory mount, some stacks mount config files individually
+(monitoring's `prometheus.yml`, `alertmanager.yml`, `blackbox.yml`, and
+`ntfy-bridge/server.py`). After `git pull` replaces such a file, a reload reads
+the old mounted copy; recreate the affected container with
+`docker compose up -d --force-recreate --no-deps <service>`. That is spelled out
+in [`hosts/roadkill/monitoring/README.md`](hosts/roadkill/monitoring/README.md#deploying-config-changes).
+
 The two Raspberry Pis are **native hosts** with their own installers and no
 Docker. They pull the same public repo over HTTPS and deploy from the host
 directory:

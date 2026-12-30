@@ -92,6 +92,40 @@ reach port 9100. Each Pi's `service-status.timer` writes
 `/var/lib/node-exporter/textfile/service-status.prom` every minute with
 `homelab_unit_active` for its service and `homelab_status_last_run_timestamp_seconds`.
 
+## Deploying config changes
+
+After pulling on roadkill (`cd /opt/homelab && git pull --ff-only`), run
+Compose from this directory. How a change is picked up depends on whether the
+file is mounted as a single file or as a directory:
+
+- **Single-file mounts** — `prometheus/prometheus.yml`,
+  `alertmanager/alertmanager.yml`, `blackbox/blackbox.yml`, and
+  `ntfy-bridge/server.py`. `git pull` replaces these files by rename, so the
+  running container keeps seeing the old inode. `SIGHUP`/reload re-reads that
+  old mounted file, not the new one from the repo. Recreate the affected
+  container (named volumes, including Prometheus history and Grafana data, are
+  preserved):
+
+  ```bash
+  docker compose up -d --force-recreate --no-deps prometheus blackbox-exporter
+  ```
+
+  Use `alertmanager` or `ntfy-bridge` instead of those two when changing their
+  files. Confirm the container actually sees the new file, for example:
+
+  ```bash
+  docker compose exec prometheus cat /etc/prometheus/prometheus.yml | grep blackbox-dns
+  docker compose exec blackbox-exporter cat /etc/blackbox_exporter/config.yml | grep dns_lan
+  ```
+
+- **Directory mounts** — `prometheus/rules/`, `grafana/dashboards/`,
+  `grafana/provisioning/`. Files replaced inside these directories are visible
+  to the running container without recreation. Prometheus still has to reload
+  rules with `docker compose kill -s HUP prometheus`; Grafana scans dashboards
+  every 30 seconds. Alertmanager rules config is a single-file mount (recreate
+  it), and Grafana provisioning file changes need
+  `docker compose restart grafana`.
+
 ## Alerts and ntfy
 
 Rules live in `prometheus/rules/homelab.rules.yml`; routing lives in
@@ -134,12 +168,14 @@ A notification should arrive within ~30 seconds (the group wait). Expire or
 remove the test alert through Grafana's Alertmanager page to see the "resolved"
 notice arrive as well.
 
-To change rules: edit the file, validate with `../../scripts/check.sh`, deploy
-on the host, then reload Prometheus:
+To change rules: edit the file under `prometheus/rules/`, validate with
+`../../scripts/check.sh`, pull on the host, then validate and reload Prometheus.
+Rules are in a directory mount, so `SIGHUP` sees the new file; if you also
+changed `prometheus.yml`, recreate Prometheus first as described in
+[Deploying config changes](#deploying-config-changes):
 
 ```bash
-cd /opt/homelab
-git pull
+cd /opt/homelab && git pull --ff-only
 cd hosts/roadkill/monitoring
 docker compose exec prometheus promtool check config /etc/prometheus/prometheus.yml
 docker compose kill -s HUP prometheus   # Prometheus reloads config and rules on SIGHUP
@@ -166,8 +202,11 @@ To add a site to the probes, add its URL to the appropriate `static_configs`
 list in `prometheus/prometheus.yml` (use `blackbox-http` with an
 unauthenticated health endpoint, or `blackbox-web` for a root URL behind login),
 add the Caddy site and alias as usual, add its A record to
-`hosts/pihole/config/dns-hosts.txt` and deploy the Pi-hole host, and reload
-Prometheus.
+`hosts/pihole/config/dns-hosts.txt` and deploy the Pi-hole host, then recreate
+Prometheus as described in
+[Deploying config changes](#deploying-config-changes) (changing `prometheus.yml`
+is a single-file mount, so a reload alone would read the old config). If you
+added a module to `blackbox.yml`, recreate `blackbox-exporter` too.
 
 ## Backups
 
