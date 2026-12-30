@@ -115,7 +115,10 @@ extract_psk() {
 
 interface_section() {
     awk '/^[[:space:]]*\[Peer\]/{exit} {print}' "$1" |
-        sed -e 's/[[:space:]]*$//' -e '/^[[:space:]]*$/d'
+        sed -e 's/[[:space:]]*#.*$//' \
+            -e 's/^[[:space:]]*//' \
+            -e 's/[[:space:]]*$//' \
+            -e '/^$/d'
 }
 
 redact() {
@@ -265,7 +268,7 @@ rendered="$render_tmp/$iface.conf"
 (
     umask 077
     while IFS= read -r line || [[ -n $line ]]; do
-        if [[ $line == *__PRIVATE_KEY__* ]]; then
+        if [[ $line =~ ^PrivateKey[[:space:]]*=[[:space:]]*__PRIVATE_KEY__[[:space:]]*$ ]]; then
             printf 'PrivateKey = %s\n' "$private_key"
         else
             printf '%s\n' "$line"
