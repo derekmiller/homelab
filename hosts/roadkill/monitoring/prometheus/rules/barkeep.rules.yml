@@ -60,6 +60,18 @@ groups:
           summary: "barkeep sales data is stale"
           description: "The newest loaded sales report is more than 3 days old; check the mailbox, label, and IMAP_SENDER."
 
+      # The daily report arrives in the morning for the previous business day.
+      # barkeep_health sets this after 09:30 host-local time when the expected
+      # date has not been loaded (and stays NaN while the database is unknown).
+      - alert: BarkeepReportNotArrived
+        expr: barkeep_ingest_report_overdue == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "barkeep report for the expected business date has not arrived"
+          description: "After the 09:30 cutoff on roadkill, yesterday's sales report is still not loaded; check the mailbox, label, IMAP_SENDER, and the ingest journal."
+
       - alert: BarkeepPermissionsBroken
         expr: barkeep_permissions_ok == 0
         for: 2m

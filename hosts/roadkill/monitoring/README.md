@@ -165,6 +165,8 @@ Rules live in `prometheus/rules/homelab.rules.yml`; routing lives in
 - **BarkeepIngestMissed** / **BarkeepBackupMissed** (critical): no successful
   ingest or backup in over 26 hours; stays silent until a run has been recorded
 - **BarkeepDataStale** (warning): newest loaded sales report is over 3 days old
+- **BarkeepReportNotArrived** (warning): after the 09:30 host-local cutoff, the
+  previous business day's report still has not been loaded
 - **BarkeepPermissionsBroken** (critical): the barkeep service user lost read
   or execute access to its checkout
 - **BarkeepBackupEmpty** (critical): no non-empty dump in the backup directory
