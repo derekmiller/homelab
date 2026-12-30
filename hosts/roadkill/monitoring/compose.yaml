@@ -121,6 +121,8 @@ services:
       - --path.rootfs=/host
       - --path.procfs=/host/proc
       - --path.sysfs=/host/sys
+      # Read barkeep's health metrics from the shared host directory.
+      - --collector.textfile.directory=/var/lib/node-exporter/textfile
       # Do not count Docker overlay mounts or kernel pseudo-filesystems toward
       # disk space alerts; the real filesystems are the host mounts.
       - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($$|/)
@@ -128,6 +130,8 @@ services:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host:ro,rslave
+      # Written by barkeep-health.timer on the host; 0644 files in a 0755 dir.
+      - /var/lib/node-exporter/textfile:/var/lib/node-exporter/textfile:ro
     networks:
       - backend
 

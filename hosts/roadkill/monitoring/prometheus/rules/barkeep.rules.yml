@@ -1,0 +1,118 @@
+# barkeep on roadkill: ingest, backup, data freshness, and the health metrics
+# collector itself. Metrics are written by barkeep-health.timer into
+# /var/lib/node-exporter/textfile/barkeep.prom and read by node-exporter.
+groups:
+  - name: barkeep
+    rules:
+      - alert: BarkeepIngestFailed
+        expr: barkeep_unit_failed{unit="barkeep-ingest.service"} == 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep ingest service is failed"
+          description: "barkeep-ingest.service has been in the failed state for 2 minutes on roadkill; check journalctl -u barkeep-ingest."
+
+      # Fires on the first failed attempt, while systemd is still auto-restarting
+      # the oneshot (the unit is not in the failed state until retries run out).
+      - alert: BarkeepServiceRunFailed
+        expr: barkeep_service_last_run_success{service=~"ingest|backup"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep {{ $labels.service }} run failed"
+          description: "The most recent {{ $labels.service }} run on roadkill failed; check journalctl -u barkeep-{{ $labels.service }}. The next successful run clears this alert."
+
+      - alert: BarkeepBackupFailed
+        expr: barkeep_unit_failed{unit="barkeep-backup.service"} == 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep backup service is failed"
+          description: "barkeep-backup.service has been in the failed state for 2 minutes on roadkill; check journalctl -u barkeep-backup."
+
+      - alert: BarkeepIngestMissed
+        expr: time() - barkeep_service_last_success_timestamp_seconds{service="ingest"} > 26 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep ingest has not succeeded in over 26 hours"
+          description: "No successful barkeep ingest since {{ $value | humanizeDuration }} ago; the timer may not be running or runs are failing."
+
+      - alert: BarkeepBackupMissed
+        expr: time() - barkeep_service_last_success_timestamp_seconds{service="backup"} > 26 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep backup has not succeeded in over 26 hours"
+          description: "No successful barkeep backup since {{ $value | humanizeDuration }} ago; check journalctl -u barkeep-backup."
+
+      - alert: BarkeepDataStale
+        expr: time() - barkeep_ingest_newest_business_date_timestamp_seconds > 3 * 24 * 3600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "barkeep sales data is stale"
+          description: "The newest loaded sales report is more than 3 days old; check the mailbox, label, and IMAP_SENDER."
+
+      # The daily report arrives in the morning for the previous business day.
+      # barkeep_health sets this after 09:30 host-local time when the expected
+      # date has not been loaded (and stays NaN while the database is unknown).
+      - alert: BarkeepReportNotArrived
+        expr: barkeep_ingest_report_overdue == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "barkeep report for the expected business date has not arrived"
+          description: "After the 09:30 cutoff on roadkill, yesterday's sales report is still not loaded; check the mailbox, label, IMAP_SENDER, and the ingest journal."
+
+      - alert: BarkeepPermissionsBroken
+        expr: barkeep_permissions_ok == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep runtime permissions are broken"
+          description: "The barkeep service user can no longer read or execute required files under /opt/barkeep; ingest and backup will fail with 203/EXEC or permission errors."
+
+      - alert: BarkeepBackupEmpty
+        expr: barkeep_backup_size_bytes == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep backup is empty or missing"
+          description: "No non-empty barkeep dump was found in /var/lib/barkeep-backup."
+
+      - alert: BarkeepDbUnhealthy
+        expr: barkeep_db_healthy == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barkeep database container is unhealthy"
+          description: "The barkeep db container is not running or its healthcheck has been failing for 2 minutes."
+
+      - alert: BarkeepMetricsMissing
+        expr: absent(barkeep_health_last_run_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "barkeep health metrics are missing"
+          description: "No barkeep health metrics are reaching Prometheus; check barkeep-health.timer and the node-exporter textfile mount on roadkill."
+
+      - alert: BarkeepMetricsStale
+        expr: time() - barkeep_health_last_run_timestamp_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "barkeep health metrics are stale on roadkill"
+          description: "barkeep-health.timer has not written metrics for over 5 minutes; barkeep alerts may be blind."
