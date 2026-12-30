@@ -30,12 +30,12 @@ scrape_configs:
       - targets:
           - alertmanager:9093
 
-  # Host network exporter bound to the monitoring network's gateway address —
-  # see the network comment in compose.yaml.
+  # Host metrics exporter on the backend network — Prometheus reaches it by
+  # Docker DNS, and nothing is published on the host or the LAN.
   - job_name: node
     static_configs:
       - targets:
-          - 172.30.250.1:9100
+          - node-exporter:9100
 
   # Health endpoints when the app exposes one, through Caddy and TLS. Each of
   # these answers 2xx without authentication: Metabase /api/health, Open WebUI
