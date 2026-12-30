@@ -19,9 +19,12 @@ exporters, and the ntfy bridge stay on the private `backend` network.
 | `node` | host CPU, memory, load, filesystems, uptime on `roadkill` (container), and natively installed node-exporter on `pihole` (`192.168.0.2:9100`) and `wireguard` (`192.168.0.3:9100`) |
 | `prometheus`, `alertmanager` | self-monitoring (rule failures, failed notifications, rejected config) |
 
-The two native hosts also report systemd unit health every minute through
+The two native hosts report systemd unit health every minute through
 node-exporter's textfile collector (`homelab_unit_active{unit="…"}`), which is
-what `PiholeDown` and `WireguardDown` alert on.
+what `PiholeDown` and `WireguardDown` alert on. On roadkill the node-exporter
+container reads the same kind of textfile metrics from
+`/var/lib/node-exporter/textfile`; barkeep's own health timer writes
+`barkeep.prom` there for the `Barkeep*` alerts and dashboard.
 
 Probes take the same path a browser does: name → Caddy network alias → app, so
 a broken Caddy site or certificate is caught as a failure, not just a dead
@@ -46,6 +49,15 @@ docker compose ps
 `.env` is gitignored and must never be committed. The compose project renders
 without it (CI's `check.sh` relies on that), but Grafana cannot log in with an
 empty admin password and the bridge cannot publish without `NTFY_TOPIC`.
+
+The roadkill node-exporter mounts `/var/lib/node-exporter/textfile` from the
+host for the barkeep health metrics. Create it before starting the stack so it
+is owned by the service user that writes the file, not by Docker's automatic
+root-owned mount directory:
+
+```bash
+sudo install -d -o barkeep -g barkeep -m 0755 /var/lib/node-exporter/textfile
+```
 
 Then finish the plumbing on the host:
 
@@ -91,6 +103,13 @@ checksum-verified) and scraped at its LAN address. Its unit sets
 reach port 9100. Each Pi's `service-status.timer` writes
 `/var/lib/node-exporter/textfile/service-status.prom` every minute with
 `homelab_unit_active` for its service and `homelab_status_last_run_timestamp_seconds`.
+
+Roadkill's container mounts the host's `/var/lib/node-exporter/textfile`
+read-only at the same path and passes
+`--collector.textfile.directory=/var/lib/node-exporter/textfile`. Barkeep's
+`barkeep-health.timer` writes `barkeep.prom` there every minute; the directory
+must be owned by `barkeep` (mode 0755) so the unprivileged timer can write it
+and the container can read 0644 files.
 
 ## Deploying config changes
 
@@ -139,6 +158,17 @@ Rules live in `prometheus/rules/homelab.rules.yml`; routing lives in
   `wg-quick@wg0.service` not active for 2 minutes
 - **ServiceStatusStale** (warning): a Pi's `service-status.timer` has not
   reported for 5 minutes, so the service alerts may be blind
+- **BarkeepIngestFailed** / **BarkeepBackupFailed** (critical): a barkeep
+  oneshot unit entered the failed state
+- **BarkeepIngestMissed** / **BarkeepBackupMissed** (critical): no successful
+  ingest or backup in over 26 hours
+- **BarkeepDataStale** (warning): newest loaded sales report is over 3 days old
+- **BarkeepPermissionsBroken** (critical): the barkeep service user lost read
+  or execute access to its checkout
+- **BarkeepBackupEmpty** (critical): no non-empty dump in the backup directory
+- **BarkeepDbUnhealthy** (critical): the barkeep Postgres healthcheck is failing
+- **BarkeepMetricsMissing** / **BarkeepMetricsStale** (warning): the barkeep
+  health timer or textfile collector has stopped reporting
 - **DiskSpaceLow** (warning, under 15% free) and **DiskSpaceCritical**
   (critical, under 5%)
 - **MemoryPressure** (warning, under 10% available) and **HighLoad** (warning,
@@ -192,6 +222,8 @@ Grafana provisions its datasources and dashboards from this repo at start:
 - `grafana/dashboards/homelab-overview.json` — site up/down tiles and history,
   probe response time, CPU/memory/disk/load, disk free, host uptime, scrape
   targets
+- `grafana/dashboards/barkeep.json` — barkeep ingest/backup status, last-success
+  age, newest business date age, permissions, database health, and backup size
 
 UI edits are not written back to the volume (`allowUiUpdates: false`):
 dashboards are source of truth in the repo. Change the JSON, commit, pull on
