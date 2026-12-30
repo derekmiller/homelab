@@ -109,14 +109,14 @@ services:
       - edge
 
   node-exporter:
-    # Host metrics. Host networking is what makes interface/disk/CPU figures
-    # describe the machine rather than the container; the listener is bound to
-    # the monitoring network's gateway address instead of 0.0.0.0 so only
-    # containers on `backend` can reach it — nothing on the LAN can.
+    # Host metrics come from read-only host mounts, not host networking: it is
+    # a normal container on `backend`, reachable only as `node-exporter:9100`
+    # by Prometheus. The mounts are what make CPU, memory, load, uptime, and
+    # filesystems describe the machine; `/proc` and `/sys` are the host's, and
+    # `--path.rootfs=/host` resolves filesystem paths inside the read-only
+    # host root. Unprivileged, no caps, no Docker socket.
     image: prom/node-exporter:v1.13.1
     restart: unless-stopped
-    network_mode: host
-    pid: host
     command:
       - --path.rootfs=/host
       - --path.procfs=/host/proc
@@ -124,15 +124,12 @@ services:
       # Do not count Docker overlay mounts or kernel pseudo-filesystems toward
       # disk space alerts; the real filesystems are the host mounts.
       - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($$|/)
-      - --web.listen-address=172.30.250.1:9100
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host:ro,rslave
-    # Deliberately no `networks:` entry: host networking and a Compose network
-    # are mutually exclusive. It does not need to join `backend` — the bridge
-    # already exists because Prometheus and the other services use it, and
-    # binding its gateway address is enough.
+    networks:
+      - backend
 
   blackbox-exporter:
     # Probes the public path a browser takes: name -> Caddy alias -> app. It
@@ -162,15 +159,7 @@ volumes:
 
 networks:
   backend:
-    # Fixed subnet on purpose: node-exporter runs with host networking and binds
-    # 172.30.250.1:9100 — this bridge's gateway address — so Prometheus can
-    # scrape it without publishing a port on the LAN. If `docker compose up`
-    # reports a subnet overlap, pick another unused /24 here and update the
-    # node-exporter listen address and Prometheus `node` target together.
     name: monitoring-backend
-    ipam:
-      config:
-        - subnet: 172.30.250.0/24
   edge:
     external: true
     name: edge
