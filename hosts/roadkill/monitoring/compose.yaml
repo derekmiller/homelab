@@ -58,7 +58,7 @@ services:
     # JSON schema, which ntfy would show verbatim on the phone. This small
     # standard-library Python service turns that payload into a readable
     # title/body and publishes it to ntfy, keeping the topic and token in .env.
-    image: python:3.14.11-alpine3.24
+    image: python:3.15.3-alpine3.24
     restart: unless-stopped
     command: ["python", "-u", "/app/server.py"]
     environment:
