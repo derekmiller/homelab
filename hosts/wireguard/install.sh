@@ -114,15 +114,35 @@ extract_psk() {
 }
 
 interface_section() {
-    awk '/^[[:space:]]*\[Peer\]/{exit} {print}' "$1" |
-        sed -e 's/[[:space:]]*#.*$//' \
-            -e 's/^[[:space:]]*//' \
-            -e 's/[[:space:]]*$//' \
-            -e '/^$/d'
+    # Canonicalize the [Interface] section so harmless differences in comment,
+    # whitespace, spacing around '=', or line order do not look like a change:
+    # trim each "key = value", collapse to "key = value", and sort the lines.
+    # A real setting change (or repeated key, like two PostUp hooks) still
+    # differs, which is what selects the wg-quick restart path.
+    awk '
+        /^[[:space:]]*\[Peer\]/ { exit }
+        {
+            line = $0
+            sub(/[[:space:]]*#.*$/, "", line)
+            sub(/^[[:space:]]+/, "", line)
+            sub(/[[:space:]]+$/, "", line)
+            if (line == "") next
+            eq = index(line, "=")
+            if (eq > 0) {
+                key = substr(line, 1, eq - 1)
+                val = substr(line, eq + 1)
+                sub(/[[:space:]]+$/, "", key)
+                sub(/^[[:space:]]+/, "", val)
+                sub(/[[:space:]]+$/, "", val)
+                line = key " = " val
+            }
+            print line
+        }
+    ' "$1" | LC_ALL=C sort
 }
 
 redact() {
-    sed -E 's/^(PrivateKey|PresharedKey)[[:space:]]*=.*/\1 = <redacted>/' "$1"
+    sed -E 's/^(PrivateKey|PresharedKey)[[:space:]]*=.*/\1 = <redacted>/' "$@"
 }
 
 install_node_exporter() {
@@ -294,6 +314,12 @@ else
             echo "$conf would change (interface settings; wg-quick restart needed)"
         fi
         if (( dry_run )); then
+            if (( ! peer_only )); then
+                echo "--- interface section diff (existing -> rendered, secrets redacted) ---"
+                diff -u --label existing --label rendered \
+                    <(interface_section "$conf" | redact) \
+                    <(interface_section "$rendered" | redact) || true
+            fi
             echo "--- rendered config (secrets redacted) ---"
             redact "$rendered"
         else
