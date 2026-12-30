@@ -116,6 +116,11 @@ sudo ./install.sh --dry-run
 sudo ./install.sh
 ```
 
+`--dry-run` prints the redacted rendered config, and when interface settings
+differ it prints a redacted `[Interface]` diff so a real change (like `MTU`)
+is distinguishable from harmless whitespace or line-order differences, which
+the comparison ignores.
+
 ## Monitoring and alerts
 
 - `WireguardDown` fires when `homelab_unit_active{unit="wg-quick@wg0.service"}`
