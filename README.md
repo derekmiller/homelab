@@ -55,7 +55,7 @@ hosts/
       compose.yaml
       .env.example     # copy to .env and fill in the password
       README.md
-    monitoring/        # Prometheus + Grafana + Alertmanager, host and site probes
+    monitoring/        # Prometheus + Grafana + Alertmanager, probes, workflow metrics
       compose.yaml
       prometheus/      # scrape config and alert rules
       alertmanager/    # routes alerts to the ntfy bridge

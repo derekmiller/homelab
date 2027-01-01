@@ -14,6 +14,7 @@ shows up as a file that is not a file rather than as a clear error.
 
 ```bash
 cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
+docker network create n8n_metrics   # once; shared only by n8n and Prometheus
 cd /opt/homelab/hosts/roadkill/n8n
 cp .env.example .env
 # Edit .env: generate each value with `openssl rand -hex 32`.
@@ -162,6 +163,24 @@ docker compose exec n8n getent hosts db
 
 An empty answer means n8n is not on `barkeep_data` or barkeep's `db` has not
 been recreated with its override; n8n reports `getaddrinfo EAI_AGAIN db`.
+
+## Monitoring
+
+n8n exposes Prometheus metrics at `/metrics`; the `N8N_METRICS*` settings in
+`compose.yaml` enable the endpoint, per-workflow labels, and the workflow
+ID-to-name lookup. The endpoint has no authentication, so Caddy returns 404
+for the public `/metrics` path and Prometheus scrapes `n8n:5678` directly over
+the external `n8n_metrics` network. Create that network once with
+`docker network create n8n_metrics`; both this stack and `monitoring` join it,
+and `docker compose up -d` fails clearly if it is missing.
+
+The dashboard and `N8nWorkflowFailed` alert follow the current workflows
+automatically, with no job list to maintain. Manual editor runs are excluded.
+Alertmanager sends failures to ntfy with the workflow name and a link to its
+executions; Prometheus keeps aggregate history, not a run's inputs, outputs,
+or error message. A workflow that stops running without recording a failure
+does not alert. See [`../monitoring/README.md`](../monitoring/README.md) for the
+dashboard, alert, and private-network details.
 
 ## Backups
 

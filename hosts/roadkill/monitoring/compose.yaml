@@ -1,7 +1,8 @@
 # Monitoring: Prometheus + Grafana + Alertmanager, blackbox HTTP probes of
-# every public site, and host metrics from node-exporter.
+# every public site, host metrics from node-exporter, and n8n workflow runs.
 #
 #   cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
+#   docker network create n8n_metrics   # once; shared only by n8n and Prometheus
 #   cd /opt/homelab/hosts/roadkill/monitoring
 #   cp .env.example .env    # fill in the Grafana login and ntfy target, see README
 #   docker compose up -d
@@ -9,6 +10,7 @@
 # Only Grafana is reachable from the LAN, through Caddy as
 # `grafana:3000` over the shared `edge` network. Prometheus, Alertmanager,
 # node-exporter, blackbox-exporter, and the ntfy bridge publish no ports.
+# Prometheus also joins the private n8n_metrics network to scrape n8n directly.
 name: monitoring
 
 services:
@@ -36,6 +38,9 @@ services:
       - blackbox-exporter
     networks:
       - backend
+      # Dedicated network shared only with the n8n app, for scraping its
+      # unauthenticated /metrics endpoint without exposing it through Caddy.
+      - n8n_metrics
 
   alertmanager:
     # Pinned: alert routing is what wakes the phone up; do not let a routine
@@ -167,3 +172,8 @@ networks:
   edge:
     external: true
     name: edge
+  n8n_metrics:
+    # Created once on the host with `docker network create n8n_metrics`; n8n
+    # joins the same external network so Prometheus can scrape it directly.
+    external: true
+    name: n8n_metrics

@@ -129,6 +129,38 @@ groups:
           summary: "Service status metrics are stale on {{ $labels.host }}"
           description: "service-status.timer on {{ $labels.host }} has not written metrics for more than 5 minutes; PiholeDown and WireguardDown alerts may be blind."
 
+  - name: n8n
+    rules:
+      # A workflow whose trigger stops firing is invisible here; this only
+      # catches runs that n8n finishes with status=failed. Manual editor runs
+      # are excluded so testing a workflow does not alert.
+      #
+      # The "or 0 * workflow_info" zero baseline is deliberate. A labelled
+      # histogram series is only created on its first observation, so a
+      # workflow's first failed run (and the first failure after an n8n
+      # restart) would otherwise start at 1 and produce no increase(). Keeping
+      # a zero for every known workflow lets increase() see that jump.
+      - alert: N8nWorkflowFailed
+        expr: |
+          (
+            increase(
+              (
+                sum by (workflow_id) (
+                  n8n_workflow_execution_duration_seconds_count{job="n8n", status="failed", mode!="manual"}
+                )
+                or
+                0 * max by (workflow_id) (n8n_workflow_info{job="n8n"})
+              )[10m:15s]
+            ) > 0
+          )
+          * on (workflow_id) group_left (workflow_name)
+          max by (workflow_id, workflow_name) (n8n_workflow_info{job="n8n"})
+        labels:
+          severity: warning
+        annotations:
+          summary: "n8n workflow failed: {{ $labels.workflow_name }}"
+          description: "{{ $value | printf \"%.0f\" }} non-manual run(s) failed in the last 10 minutes. Executions: https://n8n.roadkill.lan/workflow/{{ $labels.workflow_id }}/executions"
+
   - name: monitoring
     rules:
       - alert: PrometheusRuleEvaluationFailures

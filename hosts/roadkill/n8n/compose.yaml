@@ -40,6 +40,16 @@ services:
       N8N_DEFAULT_BINARY_DATA_MODE: database
       # No usage telemetry leaves the LAN.
       N8N_DIAGNOSTICS_ENABLED: "false"
+      # Prometheus metrics for workflow runs. The endpoint is unauthenticated,
+      # so Caddy blocks /metrics and only Prometheus reaches it over the
+      # private n8n_metrics network. Workflow IDs are needed to tell jobs
+      # apart; workflow_info maps those IDs to names for the dashboard and
+      # failure alerts.
+      N8N_METRICS: "true"
+      N8N_METRICS_INCLUDE_WORKFLOW_EXECUTION_DURATION: "true"
+      N8N_METRICS_INCLUDE_WORKFLOW_ID_LABEL: "true"
+      N8N_METRICS_INCLUDE_WORKFLOW_INFO: "true"
+      N8N_METRICS_WORKFLOW_INFO_METRIC_INTERVAL: "15"
       # Trust Caddy's internal CA for outbound HTTPS, so workflows can call
       # `https://*.roadkill.lan` (Metabase, Open WebUI). This appends to Node's
       # built-in public roots instead of replacing them.
@@ -60,6 +70,10 @@ services:
       # where every proxied service could reach it. Connect with host `db`,
       # database `barkeep`, user `n8n_reader` (analytics views only).
       - barkeep_data
+      # Metrics-only network shared with Prometheus, created once on the host
+      # (`docker network create n8n_metrics`). Only the n8n app joins it; the
+      # database and the rest of the monitoring stack stay off it.
+      - n8n_metrics
 
   postgres:
     # Postgres 18+ official images keep versioned data under
@@ -99,3 +113,8 @@ networks:
     # survives either project's `docker compose down`.
     external: true
     name: barkeep_data
+  n8n_metrics:
+    # Created once on the host with `docker network create n8n_metrics`.
+    # External so recreating either n8n or monitoring leaves it intact.
+    external: true
+    name: n8n_metrics

@@ -28,6 +28,16 @@ scrape_configs:
       - targets:
           - alertmanager:9093
 
+  # n8n workflow runs, scraped directly over the private n8n_metrics network
+  # rather than through Caddy. n8n enables its /metrics endpoint with
+  # N8N_METRICS, labels runs by workflow, and Caddy returns 404 for the public
+  # /metrics path. Manual editor runs are excluded in the dashboard and rules.
+  - job_name: n8n
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - n8n:5678
+
   # Host metrics exporters. roadkill's runs in its own container on the backend
   # network; the two Raspberry Pis run node-exporter natively and are scraped at
   # their LAN addresses (each exporter is firewalled to roadkill's address).
