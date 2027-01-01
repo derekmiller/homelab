@@ -17,7 +17,7 @@ services:
     # start, and there is no downgrade short of restoring a backup. `latest`
     # would make that happen on whichever day a host happened to pull. Upgrade
     # deliberately, after a backup — see README.md.
-    image: metabase/metabase:v0.66.3.5
+    image: metabase/metabase:v0.66.4.1
     restart: unless-stopped
     depends_on:
       postgres:
