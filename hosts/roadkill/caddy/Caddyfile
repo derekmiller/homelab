@@ -36,7 +36,16 @@ hermes.roadkill.lan {
 # n8n. Workflow automation, backed by its own Postgres in the n8n stack.
 n8n.roadkill.lan {
 	tls internal
-	reverse_proxy n8n:5678
+	# The metrics endpoint has no authentication. Keep it private to the
+	# n8n_metrics network Prometheus scrapes over instead of publishing it
+	# with the rest of the app.
+	@metrics path /metrics /metrics/*
+	handle @metrics {
+		respond 404
+	}
+	handle {
+		reverse_proxy n8n:5678
+	}
 }
 
 # Open WebUI. The app runs on this host and needs the GPU-backed Ollama that

@@ -1,13 +1,15 @@
 # monitoring
 
 Prometheus, Grafana, Alertmanager, node-exporter, and blackbox-exporter: one
-Compose project watching every public site on roadkill for up/down and
-collecting host metrics, with alerts pushed to **ntfy** on the phone.
+Compose project watching every public site on roadkill for up/down, collecting
+host metrics, and tracking n8n workflow runs, with alerts pushed to **ntfy** on
+the phone.
 
 It is its own project (`name: monitoring`) and publishes no ports. Grafana is
 the only UI, reached through Caddy as `grafana:3000` over the shared `edge`
 network at `https://grafana.roadkill.lan`. Prometheus, Alertmanager, the
-exporters, and the ntfy bridge stay on the private `backend` network.
+exporters, and the ntfy bridge stay on the private `backend` network; only
+Prometheus also joins the dedicated `n8n_metrics` network to scrape n8n.
 
 ## What it watches
 
@@ -17,6 +19,7 @@ exporters, and the ntfy bridge stay on the private `backend` network.
 | `blackbox-web` | `https://hermes.roadkill.lan/`, `https://android-sms-gateway.roadkill.lan/`, `http://192.168.0.2/admin/` (Pi-hole UI, by IP) — expects any non-5xx response (login redirect/401 counts as up) |
 | `blackbox-dns` | `192.168.0.2:53` — asks Pi-hole for `roadkill.lan` and requires `192.168.0.231` back, so DNS failing while FTL is up is caught |
 | `node` | host CPU, memory, load, filesystems, uptime on `roadkill` (container), and natively installed node-exporter on `pihole` (`192.168.0.2:9100`) and `wireguard` (`192.168.0.3:9100`) |
+| `n8n` | workflow runs by result and workflow ID, plus workflow ID-to-name lookups, scraped from n8n's `/metrics` over the private `n8n_metrics` network |
 | `prometheus`, `alertmanager` | self-monitoring (rule failures, failed notifications, rejected config) |
 
 The two native hosts report systemd unit health every minute through
@@ -37,6 +40,7 @@ first `up -d`**, exactly like Open WebUI, n8n, and Hermes.
 
 ```bash
 cd /opt/homelab/hosts/roadkill/pki && ./make-bundle.sh   # once, and after a CA change
+docker network create n8n_metrics   # once; shared only by n8n and Prometheus
 cd /opt/homelab/hosts/roadkill/monitoring
 cp .env.example .env
 # Edit .env: Grafana admin password, NTFY_URL, NTFY_TOPIC (and NTFY_TOKEN if
@@ -173,6 +177,10 @@ Rules live in `prometheus/rules/homelab.rules.yml`; routing lives in
 - **BarkeepDbUnhealthy** (critical): the barkeep Postgres healthcheck is failing
 - **BarkeepMetricsMissing** / **BarkeepMetricsStale** (warning): the barkeep
   health timer or textfile collector has stopped reporting
+- **N8nWorkflowFailed** (warning): a non-manual n8n workflow run finished with
+  `status="failed"`; one alert per workflow, resolving about 10 minutes after
+  the last failure, with a link to its executions. It does not include the
+  error message, and it does not fire when a workflow simply stops running.
 - **DiskSpaceLow** (warning, under 15% free) and **DiskSpaceCritical**
   (critical, under 5%)
 - **MemoryPressure** (warning, under 10% available) and **HighLoad** (warning,
@@ -228,6 +236,11 @@ Grafana provisions its datasources and dashboards from this repo at start:
   targets
 - `grafana/dashboards/barkeep.json` — barkeep ingest/backup status, last-success
   age, newest business date age, permissions, database health, and backup size
+- `grafana/dashboards/n8n-workflows.json` — production n8n runs, failures,
+  success rate, runs and failures over time by workflow, p50/p95 duration, and
+  a per-workflow result table. Manual editor runs are excluded. Prometheus keeps
+  the aggregates for 30 days or 2 GB; n8n's own Executions view is where a
+  particular run's inputs, outputs, and error live.
 
 UI edits are not written back to the volume (`allowUiUpdates: false`):
 dashboards are source of truth in the repo. Change the JSON, commit, pull on
@@ -316,3 +329,8 @@ the whole LAN, or the internet path that carries the ntfy publish — is down. I
 host-down alerts matter, add an external dead-man's-switch check from another
 machine (the PC or a hosted heartbeat service). Everything else (a particular
 service, Caddy, disk filling, memory pressure) is covered.
+
+n8n alerts cover runs that finish as failed. A workflow whose trigger or
+schedule stops running without recording a failed execution is not detected;
+that needs a per-workflow "no successful run in X" rule using its expected
+interval.

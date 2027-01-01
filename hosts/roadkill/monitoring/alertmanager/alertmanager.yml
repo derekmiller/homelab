@@ -8,7 +8,9 @@
 # (scripts/check.sh does the same in CI.)
 route:
   receiver: ntfy
-  group_by: ["alertname", "instance"]
+  # workflow_id is empty on every other alert, so adding it here only splits
+  # n8n alerts into one group per failing workflow.
+  group_by: ["alertname", "instance", "workflow_id"]
   group_wait: 30s
   group_interval: 5m
   # A still-firing alert re-notifies every four hours; critical ones hourly so
